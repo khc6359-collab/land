@@ -15,6 +15,15 @@
   <meta name="apple-mobile-web-app-title" content="내 땅 분석">
 
   <script>
+    /* 3D 지도가 키보드·마우스 입력을 가로채지 않도록, 입력칸에서 생긴 이벤트는 지도에 넘기지 않음
+       (지도 스크립트보다 먼저 등록해야 하므로 맨 위에 둠) */
+    (function () {
+      function isField(t) { return t && t.closest && t.closest('input, textarea, select'); }
+      ['keydown', 'keypress', 'keyup', 'mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (ev) {
+        window.addEventListener(ev, function (e) { if (isField(e.target)) e.stopImmediatePropagation(); }, true);
+      });
+    })();
+
     /* ===== 설정: 브이월드 인증키는 여기 한 곳만 바꾸면 됩니다 ===== */
     window.API_KEY = "FEA9FB3B-584F-45BB-9A3C-22D0391BCBDE";
 
