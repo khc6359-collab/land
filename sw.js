@@ -1,5 +1,5 @@
 // 내 땅 분석하기 - 앱 껍데기만 저장 (지도·토지 데이터는 항상 최신으로 불러옴)
-const CACHE = 'land-app-v3';
+const CACHE = 'land-app-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
