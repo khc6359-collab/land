@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내 땅 규제 분석</title>
+  <meta name="theme-color" content="#1f5f8b">
+  <meta name="description" content="지번을 넣으면 소유 현황, 용도지역별 건축 가능·불가 건축물, 개발행위허가 규모, 도시계획시설과 지구단위계획구역 여부를 정리하는 토지 규제 분석 앱">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="내 땅 규제">
+
+  <script>
+    /* 3D 지도가 입력칸의 키보드·마우스 입력을 가로채지 않도록 (지도 스크립트보다 먼저 등록) */
+    (function () {
+      function isField(t) { return t && t.closest && t.closest('input, textarea, select'); }
+      ['keydown', 'keypress', 'keyup', 'mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (ev) {
+        window.addEventListener(ev, function (e) { if (isField(e.target)) e.stopImmediatePropagation(); }, true);
+      });
+    })();
+
+    /* ===== 설정: 브이월드 인증키 (등록 주소: https://khc6359-collab.github.io) ===== */
+    window.API_KEY = "FEA9FB3B-584F-45BB-9A3C-22D0391BCBDE";
+
+    /* 지도 모드: 휴대폰·태블릿은 2D, PC는 3D */
+    window.MAP_MODE = (function () {
+      try { var m = localStorage.getItem("mapMode"); if (m === "2d" || m === "3d") return m; } catch (e) {}
+      var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+      return (touch || window.innerWidth < 900) ? "2d" : "3d";
+    })();
+    if (window.MAP_MODE === "3d") {
+      document.write('<script src="https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + window.API_KEY + '"><\/script>');
+      document.write('<script src="https://map.vworld.kr/js/dtkmap/tool3d/libapis/slope/slope_analysis_api.js"><\/script>');
+    } else {
+      document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">');
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
+    }
+  </script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="byl.js"></script>
+
+  <style>
+    @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css");
+    :root{--bg:#fff;--ink:#16202a;--mute:#5f6b76;--line:#e2e8ee;--soft:#f3f7fa;--acc:#1f5f8b;--acc2:#dcebf5;--ok:#1d7a46;--okbg:#e3f4ea;--warn:#a86400;--warnbg:#fff2d9;--no:#b3261e;--nobg:#fde7e5}
+    *{box-sizing:border-box;min-width:0}
+    body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+    h1,h2,h3{line-height:1.15;margin:0}
+    .wrap{max-width:1400px;margin:0 auto;padding:0 18px}
+    input,select,button{font:inherit;color:inherit}
+    input,select{width:100%;min-height:40px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+    input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
+    input[readonly]{background:var(--soft)}
+    button{min-height:40px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;font-weight:700}
+    .pri{background:var(--acc);color:#fff}.dark{background:#0e2433;color:#fff}.sub{background:var(--acc2);color:var(--ink)}
+    label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+    .note{font-size:12px;color:var(--mute)}
+    @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+
+<style>
+  .top{background:var(--acc);color:#fff;padding:16px 0}
+  .top .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+  .top h1{font-size:30px;font-weight:800;letter-spacing:-.02em}
+  .top h1 small{font-size:13px;font-weight:600;opacity:.85;margin-left:8px}
+  .search{display:flex;gap:8px;flex:1;max-width:640px}
+  .search input{border:0;min-height:44px;color:#16202a;background:#fff;caret-color:#1f5f8b}
+  .search input::placeholder{color:#7b8792}
+  .search button{min-height:44px;white-space:nowrap;flex:none}
+  #msg{margin-top:10px;font-size:14px;background:rgba(0,0,0,.22);border-radius:8px;padding:8px 12px;display:none}
+  @media(max-width:700px){.search{flex-basis:100%;max-width:none}.top h1{font-size:24px}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="row">
+      <h1>내 땅 규제 분석<small>국토계획법 기준</small></h1>
+      <form class="search" id="sform">
+        <input id="searchInput" placeholder="지번주소 입력 (예: 대구광역시 중구 동인동1가 2-1)">
+        <button type="submit" class="dark">분석</button>
+      </form>
+    </div>
+    <div id="msg"></div>
+  </div>
+</header>
+
+<style>
+  .hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;padding:18px 0}
+  @media(max-width:980px){.hero{grid-template-columns:minmax(0,1fr)}}
+  .mapbox{position:relative;border-radius:16px;overflow:hidden;background:#d8dee6;height:600px}
+  @media(max-width:700px){.mapbox{height:380px}}
+  #vmap3d{width:100%;height:100%}
+  .chip{position:absolute;right:12px;top:12px;z-index:1000;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:190px}
+  .chip .r{display:flex;justify-content:space-between;gap:12px;padding:2px 0;font-size:13px}
+  .chip b{color:var(--acc);font-size:16px}
+  .mode{position:absolute;right:12px;bottom:12px;z-index:1000;background:#fff;color:#16202a;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  .facts h2{font-size:20px;margin:0 0 8px}
+  .facts h3{font-size:15px;margin:14px 0 6px}
+  .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .form .w{grid-column:1/-1}
+  .tags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .tags div{background:var(--soft);border-radius:9px;padding:7px 10px;font-size:13px;font-weight:600}
+  .tags span{display:block;font-size:11px;color:var(--mute);font-weight:400}
+  .tags .w{grid-column:1/-1}
+  .flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .flag{border-radius:99px;padding:4px 11px;font-size:12px;font-weight:700}
+  .flag.no{background:var(--nobg);color:var(--no)}.flag.warn{background:var(--warnbg);color:var(--warn)}.flag.ok{background:var(--okbg);color:var(--ok)}.flag.info{background:var(--acc2);color:var(--acc)}
+  .src{font-size:12px;color:var(--mute);margin-top:8px}
+</style>
+<main class="wrap">
+  <section class="hero">
+    <div class="mapbox">
+      <div id="vmap3d"></div>
+      <div class="chip">
+        <div class="r"><span>용도지역</span><b id="cZone" style="font-size:13px"></b></div>
+        <div class="r"><span>건폐율 / 용적률</span><b id="cRate"></b></div>
+        <div class="r"><span>개발행위 규모</span><b id="cDev"></b></div>
+      </div>
+      <button type="button" class="mode" id="btnMode"></button>
+    </div>
+    <div class="facts">
+      <h2>필지 정보</h2>
+      <div class="form">
+        <div class="w"><label for="zone">용도지역</label><select id="zone"></select></div>
+        <div><label for="siteArea">대지면적 (㎡)</label><input id="siteArea" type="number" value="330"></div>
+        <div><label for="jiga">공시지가 (원/㎡)</label><input id="jiga" type="number" value="1500000"></div>
+        <div class="w"><label for="jigaTotal">공시지가 총액 (대지면적 × 공시지가)</label><input id="jigaTotal" readonly></div>
+        <div><label for="bcrA">적용 건폐율 (%)</label><input id="bcrA" type="number"></div>
+        <div><label for="farA">적용 용적률 (%)</label><input id="farA" type="number"></div>
+      </div>
+      <h3>토지 특성</h3>
+      <div class="tags" id="tags"><div class="w"><span>안내</span>지번을 검색하면 채워져요.</div></div>
+      <h3>소유 현황</h3>
+      <div class="tags" id="owner"><div class="w"><span>안내</span>지번을 검색하면 채워져요.</div></div>
+      <div class="flags" id="flags"></div>
+      <p class="src" id="srcline">지금은 예시 값이에요. 지번을 검색하면 토지특성·토지이용계획·토지소유정보가 자동으로 채워져요.</p>
+    </div>
+  </section>
+
+<style>
+  .sec{padding:6px 0 26px}
+  .sec h2{font-size:26px;margin-bottom:4px}
+  .sec>p{margin:0 0 12px;color:var(--mute)}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--mute);font-weight:600;background:var(--soft)}
+  td.n{font-weight:600}
+  tr.cur td{background:var(--acc2);font-weight:700}
+  .warn{color:var(--warn);font-weight:600}
+  .scroll{overflow-x:auto}
+</style>
+  <section class="sec">
+    <h2>규제 검토</h2>
+    <p id="regLead"></p>
+    <div class="scroll"><table><thead><tr><th>항목</th><th>국토계획법 시행령 기준</th><th>적용 값</th><th>근거·비고</th></tr></thead><tbody id="reg"></tbody></table></div>
+  </section>
+
+<style>
+  .lu{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+  .lucard{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .lucard.hit{border:2px solid var(--no)}
+  .lucard h3{font-size:15px;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px}
+  .lucard ul{list-style:none;margin:0;padding:0}
+  .lucard li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px dashed var(--line);font-size:14px}
+  .lucard li:first-child{border-top:0}
+  .tagc{font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;white-space:nowrap;align-self:center}
+  .tagc.저촉{background:var(--nobg);color:var(--no)}.tagc.포함{background:var(--warnbg);color:var(--warn)}.tagc.접함{background:var(--okbg);color:var(--ok)}
+</style>
+  <section class="sec">
+    <h2>도시계획시설 · 지구단위계획구역</h2>
+    <p id="luLead">지번을 검색하면 토지이용계획에 걸린 용도지역·지구·구역과 도시·군계획시설이 여기에 표시돼요.</p>
+    <div class="lu" id="lu"></div>
+  </section>
+
+<style>
+  .uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  @media(max-width:900px){.uses{grid-template-columns:minmax(0,1fr)}}
+  .ucol{border-radius:14px;padding:12px 14px}
+  .ucol.ok{background:var(--okbg)}.ucol.cond{background:var(--warnbg)}.ucol.no{background:var(--nobg)}
+  .ucol h3{font-size:16px;margin-bottom:4px}
+  .ucol.ok h3{color:var(--ok)}.ucol.cond h3{color:var(--warn)}.ucol.no h3{color:var(--no)}
+  .ucol .hd{font-size:12px;color:var(--mute);margin-bottom:8px}
+  .ucol ol{margin:0;padding-left:0;list-style:none}
+  .ucol li{background:#fff;border-radius:9px;padding:8px 10px;margin-top:6px;font-size:14px;line-height:1.5}
+  .ucol li b{display:inline-block;min-width:26px;color:var(--mute);font-weight:700}
+  .ucol details summary{cursor:pointer}
+  .rule{background:var(--soft);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+  .rule b{color:var(--acc)}
+</style>
+  <section class="sec">
+    <h2 id="usesTitle">용도지역별 건축 가능·불가 건축물</h2>
+    <p id="usesLead"></p>
+    <div class="rule" id="usesRule"></div>
+    <div class="uses" id="uses"></div>
+    <p class="note" id="usesSrc" style="margin-top:10px"></p>
+  </section>
+
+  <section class="sec">
+    <h2>용도지역별 개발행위 허가 규모</h2>
+    <p>국토의 계획 및 이용에 관한 법률 시행령 제55조제1항 — 개발행위허가를 받을 수 있는 토지의 형질변경면적이에요.</p>
+    <div class="scroll"><table><thead><tr><th>구분</th><th>용도지역</th><th>형질변경 면적</th></tr></thead><tbody id="dev"></tbody></table></div>
+    <div class="rule" id="devRule" style="margin-top:12px"></div>
+  </section>
+
+<style>
+  .site{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+  @media(max-width:980px){.site{grid-template-columns:minmax(0,1fr)}}
+  .score{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:14px}
+  .ring{width:92px;height:92px;border-radius:50%;border:8px solid var(--acc2);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:var(--acc);flex:none}
+  .grade{display:inline-block;background:var(--acc2);color:var(--acc);font-weight:800;border-radius:99px;padding:3px 10px;font-size:12px}
+  .metric{display:grid;grid-template-columns:120px 1fr 48px;gap:8px;align-items:center;font-size:13px;padding:4px 0}
+  .bar{height:8px;background:#e5ecf1;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+  .risks{margin:10px 0 0;padding-left:18px;font-size:13px}
+  .slope{border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+  .slope .g{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
+  .slope select{width:160px}
+  #slopeBox{margin-top:10px;font-size:13px}
+  #slopeResultTable{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:8px}
+  #slopeResultTable li{display:flex;justify-content:space-between;padding:3px 0}
+  .act{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:14px}
+  .act>div{width:220px}
+</style>
+  <section class="sec">
+    <h2>입지 분석</h2>
+    <p>토지특성·토지이용계획·소유 현황과 경사도 분석 결과로 매긴 참고 점수예요.</p>
+    <div class="site">
+      <div>
+        <div class="score"><div class="ring" id="sTotal">-</div><div><span class="grade" id="sGrade">검색 전</span><div id="sHead" style="margin-top:6px;font-weight:700">지번을 검색하면 점수가 계산돼요.</div></div></div>
+        <div class="slope">
+          <b>경사도 분석</b>
+          <div class="note">버튼을 누른 뒤 지도에서 필지 위치를 클릭하세요. 결과는 입지 점수에 자동 반영돼요.</div>
+          <div class="g">
+            <div><label for="area">분석영역 넓이</label>
+              <select id="area"><option value="10000">10,000 ㎡</option><option value="50000">50,000 ㎡</option><option value="100000">100,000 ㎡</option></select></div>
+            <button type="button" class="sub" id="btnSlope">지점 선택 후 분석</button>
+            <button type="button" class="sub" id="btnSlopeInit">초기화</button>
+          </div>
+          <div id="slopeBox"></div>
+        </div>
+      </div>
+      <div>
+        <div id="metrics"></div>
+        <ul class="risks" id="risks"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>리포트</h2>
+    <div class="act">
+      <div><label for="author">작성 (리포트 표기)</label><input id="author" value="주현이앤씨 김현철"></div>
+      <div><label for="client">고객명</label><input id="client" placeholder="예: 홍길동 님"></div>
+      <button class="pri" id="pdf" type="button">리포트 PDF 저장</button>
+      <span class="note" id="pdfmsg"></span>
+    </div>
+    <p class="note" style="margin-top:16px">사전 검토용 자료예요. 건축 가능 여부는 국토계획법 시행령 별표 원문을 그대로 보여주며, 지자체 도시계획조례, 용도지구·구역, 지구단위계획, 다른 법령(농지법·산지관리법 등)의 제한은 별도로 확인해야 해요. 소유자 이름·주소는 제공되지 않아요(등기사항증명서·토지대장으로 확인).</p>
+  </section>
+</main>
+
+<script>
+/* ================== 1. 지도 (PC 3D / 휴대폰 2D) ================== */
+const API_KEY = window.API_KEY;
+const IS3D = window.MAP_MODE === "3d" && window.vw && vw.Map;
+let map = null, map2d = null, parcel2d = null, slopeAnalysis = null;
+document.getElementById('btnMode').textContent = IS3D ? '2D 지도로 보기' : '3D 지도로 보기 (PC 권장)';
+document.getElementById('btnMode').addEventListener('click', function () {
+  try { localStorage.setItem('mapMode', IS3D ? '2d' : '3d'); } catch (e) {}
+  location.reload();
+});
+if (IS3D) {
+  map = new vw.Map();
+  map.setOption({ mapId: "vmap3d", initPosition: new vw.CameraPosition(new vw.CoordZ(128.6014, 35.8714, 12000), new vw.Direction(0, -90, 0)), logo: true, navigation: true });
+  map.start();
+  vw.ws3dInitCallBack = function () {
+    try {
+      var layer = new vw.Layers(), source = new vw.source.TileWMS();
+      source.setLayers("lp_pa_cbnd_bubun,lp_pa_cbnd_bonbun");
+      source.setStyles("lp_pa_cbnd_bubun_line,lp_pa_cbnd_bonbun_line");
+      source.setUrl(`https://api.vworld.kr/req/wms?Key=${API_KEY}&`);
+      layer.add(new vw.layer.Tile(source));
+    } catch (e) { console.log("지적도 레이어 실패", e); }
+    try { const fb = map.getElementById('facility_build'); fb && fb.hide && fb.hide(); } catch (e) {}
+    try { const fa = map.getElementById('facility_build_all'); fa && fa.show && fa.show(); } catch (e) {}
+    slopeAnalysis = window.slopeAnalysis;
+  };
+} else if (window.L) {
+  map2d = L.map('vmap3d').setView([35.8714, 128.6014], 13);
+  const base = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${API_KEY}/Base/{z}/{y}/{x}.png`, { maxZoom: 19, minZoom: 6, attribution: '© 브이월드' });
+  const sat = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${API_KEY}/Satellite/{z}/{y}/{x}.jpeg`, { maxZoom: 19, minZoom: 6, attribution: '© 브이월드' });
+  base.addTo(map2d);
+  const cad = L.tileLayer.wms('https://api.vworld.kr/req/wms', { layers: 'lp_pa_cbnd_bubun,lp_pa_cbnd_bonbun', styles: 'lp_pa_cbnd_bubun_line,lp_pa_cbnd_bonbun_line', format: 'image/png', transparent: true, version: '1.3.0', key: API_KEY, domain: location.origin, minZoom: 16, maxZoom: 19 }).addTo(map2d);
+  L.control.layers({ '일반지도': base, '항공사진': sat }, { '지적도': cad }, { position: 'bottomleft' }).addTo(map2d);
+  document.querySelector('.slope').innerHTML = '<b>경사도 분석</b><div class="note">경사도 분석은 PC의 3D 지도 모드에서 쓸 수 있어요. 지금은 토지특성의 지형 정보로 점수를 매겨요.</div>';
+}
+function move(x, y, z) {
+  if (map) map.moveTo(new vw.CameraPosition(new vw.CoordZ(x, y, z), new vw.Direction(0, -90, 0)));
+  else if (map2d) map2d.setView([y, x], 18);
+}
+function drawParcelOnMap(g) {
+  if (map) {
+    try { map.removeObjectById("parcel"); } catch (e) {}
+    const pg = new vw.geom.Polygon(new vw.Collection(g.map(c => new vw.Coord(c[0], c[1]))));
+    pg.setFillColor(new vw.Color(31, 95, 139, 110)); pg.setWidth(3); pg.setId("parcel"); pg.create();
+  } else if (map2d) {
+    if (parcel2d) map2d.removeLayer(parcel2d);
+    parcel2d = L.polygon(g.map(c => [c[1], c[0]]), { color: '#1f5f8b', weight: 3, fillOpacity: .3 }).addTo(map2d);
+    map2d.fitBounds(parcel2d.getBounds(), { maxZoom: 19, padding: [40, 40] });
+  }
+}
+function safeJsonp(url, data) {
+  return new Promise(function (resolve) {
+    $.ajax({ type: "get", url: url, data: data || {}, dataType: "jsonp", jsonp: "callback", timeout: 10000,
+      success: function (res) { resolve(res || {}); },
+      error: function (x, s, e) { console.log("VWorld API 실패", url, s, e); resolve({}); } });
+  });
+}
+function hasVal(o) { return o && typeof o === "object" && Object.values(o).some(v => v !== undefined && v !== null && String(v).trim() !== ""); }
+function findObjectsByKeys(src, keys) {
+  const out = [], seen = new Set();
+  (function walk(v) {
+    if (!v || typeof v !== "object" || seen.has(v)) return; seen.add(v);
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (keys.some(k => Object.prototype.hasOwnProperty.call(v, k)) && hasVal(v)) out.push(v);
+    Object.keys(v).forEach(k => walk(v[k]));
+  })(src);
+  return out;
+}
+function latest(list) {
+  list = (list || []).filter(hasVal); if (!list.length) return {};
+  const d = o => String(o.lastUpdtDt || o.stdrYm || o.stdrYear || "").replace(/[^0-9]/g, "");
+  return list.slice().sort((a, b) => d(b).localeCompare(d(a)))[0] || {};
+}
+
+/* ================== 2. 기준 데이터 (국토계획법 시행령 제84조·제85조·제55조, 별표 2~22) ================== */
+// [이름, 건폐율 상한(제84조①), 용적률 하한, 상한(제85조①), 층수상한(별표), 별표번호, 개발행위 규모 구분]
+const Z = [
+  ["제1종전용주거지역",50,50,100,0,2,"res"],["제2종전용주거지역",50,50,150,0,3,"res"],["제1종일반주거지역",60,100,200,4,4,"res"],["제2종일반주거지역",60,100,250,0,5,"res"],["제3종일반주거지역",50,100,300,0,6,"res"],["준주거지역",70,200,500,0,7,"res"],
+  ["중심상업지역",90,200,1500,0,8,"res"],["일반상업지역",80,200,1300,0,9,"res"],["근린상업지역",70,200,900,0,10,"res"],["유통상업지역",80,200,1100,0,11,"res"],
+  ["전용공업지역",70,150,300,0,12,"ind"],["일반공업지역",70,150,350,0,13,"ind"],["준공업지역",70,150,400,0,14,"ind"],
+  ["보전녹지지역",20,50,80,4,15,"cg"],["생산녹지지역",20,50,100,4,16,"res"],["자연녹지지역",20,50,100,4,17,"res"],
+  ["보전관리지역",20,50,80,4,18,"mng"],["생산관리지역",20,50,80,4,19,"mng"],["계획관리지역",40,50,100,4,20,"mng"],["농림지역",20,50,80,0,21,"agr"],["자연환경보전지역",20,50,80,0,22,"nat"]];
+// 제55조제1항 각 호 (원문)
+const DEV = [
+  { k: "res", g: "1. 도시지역", z: "가. 주거지역ㆍ상업지역ㆍ자연녹지지역ㆍ생산녹지지역", t: "1만제곱미터 미만", v: 10000 },
+  { k: "ind", g: "1. 도시지역", z: "나. 공업지역", t: "3만제곱미터 미만", v: 30000 },
+  { k: "cg", g: "1. 도시지역", z: "다. 보전녹지지역", t: "5천제곱미터 미만", v: 5000 },
+  { k: "mng", g: "2. 관리지역", z: "관리지역", t: "3만제곱미터 미만", v: 30000 },
+  { k: "agr", g: "3. 농림지역", z: "농림지역", t: "3만제곱미터 미만", v: 30000 },
+  { k: "nat", g: "4. 자연환경보전지역", z: "자연환경보전지역", t: "5천제곱미터 미만", v: 5000 }];
+const NEG = [7, 8, 9, 10, 11, 14, 20]; // "건축할 수 없는 건축물"을 정한 별표
+
+const $id = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PY = 3.3058;
+const f0 = n => Math.round(n).toLocaleString('ko-KR');
+const f1 = n => (Math.round(n * 10) / 10).toLocaleString('ko-KR');
+const won = w => { const m = Math.round(w / 10000); const a = Math.trunc(m / 10000), b = m % 10000; return (a ? a + '억 ' : '') + (b ? f0(b) + '만' : (a ? '' : '0')) + '원'; };
+const num = id => parseFloat($id(id).value) || 0;
+
+$id('zone').innerHTML = Z.map((z, i) => `<option value="${i}">${z[0]}</option>`).join('');
+$id('zone').value = 3;
+
+let poly = [[0,0],[16,-3],[22,15],[3,20]];
+let addrLabel = '예시 필지';
+let landInfo = null, owner = null, luItems = [], slopeGradient = null, last = null;
+
+function msg(t) { const m = $id('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; }
+function zoneDefaults() { const z = Z[+$id('zone').value]; $id('bcrA').value = z[1]; $id('farA').value = z[3]; }
+
+/* 별표 원문을 항목별로 나누기 */
+function parseByl(n) {
+  const raw = (window.BYL || {})[n]; if (!raw) return null;
+  const m = raw.match(/^\[별표 (\d+)\]\s*(<[^>]+>)(.*?관련\))(.*)$/);
+  const title = m ? m[3] : '', rev = m ? m[2] : '', body = m ? m[4] : raw;
+  let note = '';
+  let bodyMain = body;
+  const bi = body.indexOf(' 비고 ');
+  if (bi > 0) { note = body.slice(bi + 4).trim(); bodyMain = body.slice(0, bi); }
+  const parts = bodyMain.split(/(?=2\.\s*(?:도시|지역 여건))/);
+  const sec = parts.map(p => {
+    p = p.replace(/^\d\.\s*/, '');
+    const items = p.split(/\s*(?=(?:라의2|[가나다라마바사아자차카타파하거너더러머버])\.\s?(?:「|\d층|별표))/);
+    const head = items.shift().trim();
+    return { head, items: items.map(s => s.trim()) };
+  });
+  return { n, title, rev, sec, note, neg: NEG.includes(n) };
+}
+
+function calc() {
+  const z = Z[+$id('zone').value], A = num('siteArea'), jg = num('jiga');
+  const b = Math.min(num('bcrA'), z[1]) / 100, f = Math.min(num('farA'), z[3]) / 100;
+  $id('jigaTotal').value = jg && A ? won(A * jg) + ' (' + f0(A * jg) + '원)' : '';
+  last = { z, A, b, f, jg, dev: DEV.find(d => d.k === z[6]) };
+  render(); renderUses(); renderDev(); renderSite();
+}
+
+function render() {
+  const { z, A, b, f, jg, dev } = last;
+  $id('cZone').textContent = z[0];
+  $id('cRate').textContent = f0(b * 100) + '% / ' + f0(f * 100) + '%';
+  $id('cDev').textContent = dev ? dev.t.replace('제곱미터', '㎡') : '-';
+  const capTxt = z[4] ? `${z[4]}층 이하` : '별표상 층수 상한 없음';
+  const rows = [
+    ['용도지역', z[0], z[0], '토지이용계획확인서로 최종 확인'],
+    ['건폐율', z[1] + '퍼센트 이하', f0(b * 100) + '%', '시행령 제84조제1항 · 도시·군계획조례가 정하는 비율 이하'],
+    ['용적률', z[2] + '퍼센트 이상 ' + z[3] + '퍼센트 이하', f0(f * 100) + '%', '시행령 제85조제1항 · 도시·군계획조례가 정하는 비율 초과 불가'],
+    ['층수', capTxt, capTxt, '시행령 별표 ' + z[5] + (z[4] ? ' · 조례로 따로 정할 수 있음' : ' · 높이제한·지구단위계획 확인')],
+    ['최대 건축면적', '', f1(A * b) + '㎡ (' + f1(A * b / PY) + '평)', '대지면적 × 건폐율'],
+    ['최대 연면적', '', f1(A * f) + '㎡ (' + f1(A * f / PY) + '평)', '대지면적 × 용적률 (용적률 산정용)'],
+    ['개발행위 허가 규모', dev ? dev.t : '-', A ? f1(A) + '㎡ ' + (dev && A >= dev.v ? '(기준 이상)' : '(기준 미만)') : '-', '시행령 제55조제1항 (토지의 형질변경면적)'],
+    ['공시지가', '', jg ? f0(jg) + '원/㎡ · 총 ' + won(A * jg) : '-', landInfo && landInfo.year ? landInfo.year + '년 기준 개별공시지가' : '개별공시지가']];
+  $id('reg').innerHTML = rows.map(r => `<tr><td>${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+  const lead = `${z[0]}이에요. 대지 ${f1(A)}㎡에 건축면적 최대 ${f1(A * b)}㎡, 연면적(용적률 산정용) 최대 ${f1(A * f)}㎡까지 가능해요.`;
+  $id('regLead').innerHTML = esc(lead) + ((num('farA') > z[3] || num('bcrA') > z[1]) ? ' <span class="warn">입력한 값이 시행령 상한을 넘어 상한으로 계산했어요.</span>' : '');
+}
+
+function itemHtml(t, idx) {
+  const mk = (t.match(/^(라의2|[가-힣])\./) || [, ''])[1];
+  let body = t.replace(/^(라의2|[가-힣])\.\s?/, '');
+  if (body.length > 170) {
+    const short = body.slice(0, 110) + '…';
+    return `<li><b>${esc(mk)}.</b><details><summary>${esc(short)}</summary>${esc(body)}</details></li>`;
+  }
+  return `<li><b>${esc(mk)}.</b>${esc(body)}</li>`;
+}
+function renderUses() {
+  const z = last.z, p = parseByl(z[5]);
+  $id('usesTitle').textContent = `${z[0]} — 건축 가능·불가 건축물`;
+  if (!p) { $id('uses').innerHTML = '<p>별표 데이터를 불러오지 못했어요.</p>'; return; }
+  $id('usesLead').textContent = `국토의 계획 및 이용에 관한 법률 시행령 [별표 ${p.n}] ${p.rev} ${p.title}`;
+  $id('usesRule').innerHTML = p.neg
+    ? `<b>이 용도지역은 '건축할 수 없는 건축물'을 정하는 방식이에요.</b> 아래 목록에 없는 건축물은 건축할 수 있어요. 다만 용도지구·구역, 지구단위계획, 다른 법령의 제한은 별도로 적용돼요.`
+    : `<b>이 용도지역은 '건축할 수 있는 건축물'을 정하는 방식이에요.</b> 아래 목록에 없는 건축물은 건축할 수 없어요.`;
+  const cls = p.neg ? ['no', 'cond'] : ['ok', 'cond'];
+  const names = p.neg ? ['건축할 수 없는 건축물', '도시·군계획조례로 건축할 수 없는 건축물'] : ['건축할 수 있는 건축물', '도시·군계획조례로 건축할 수 있는 건축물'];
+  $id('uses').innerHTML = p.sec.map((s, i) => `<div class="ucol ${cls[i] || 'cond'}"><h3>${names[i] || ''}</h3><div class="hd">${esc(s.head)}</div><ol>${s.items.map(itemHtml).join('')}</ol></div>`).join('');
+  $id('usesSrc').textContent = (p.note ? '비고: ' + p.note + ' ' : '') + '출처: ' + (window.BYL_BASE || '국가법령정보센터') + ' — 원문 그대로 수록.';
+}
+
+function renderDev() {
+  const { dev, A, z } = last;
+  $id('dev').innerHTML = DEV.map(d => `<tr class="${dev && d === dev ? 'cur' : ''}"><td>${esc(d.g)}</td><td>${esc(d.z)}</td><td class="n">${esc(d.t)}</td></tr>`).join('');
+  let t = '';
+  if (dev && A) t += A >= dev.v
+    ? `<b>이 필지(${f1(A)}㎡)는 ${z[0]}의 개발행위 허가 규모(${dev.t})에 해당하지 않아요.</b> 제55조제3항의 예외(지구단위계획으로 정한 가구·획지 안의 형질변경 등)에 해당하는지 확인하거나, 도시개발사업 등 다른 방식을 검토해야 해요. `
+    : `<b>이 필지(${f1(A)}㎡)는 ${z[0]}의 개발행위 허가 규모(${dev.t}) 안에 있어요.</b> `;
+  t += '관리지역과 농림지역은 제1항제2호·제3호 면적의 범위에서 도시·군계획조례로 따로 정할 수 있어요(제1항 단서). 토지가 둘 이상의 용도지역에 걸치면 각 용도지역 부분에 해당 규모를 적용하되, 총면적은 걸친 용도지역 중 가장 큰 규모를 초과할 수 없어요(제2항).';
+  $id('devRule').innerHTML = t;
+}
+
+/* 토지이용계획 항목 분류 */
+function classify(it) {
+  const c = String(it.code || ''), n = String(it.name || '');
+  if (/지구단위계획/.test(n)) return 'dup';
+  if (/^UQS/.test(c)) return 'fac';
+  if (/^UQA/.test(c)) return 'zone';
+  if (/^UQ/.test(c)) return 'dist';
+  if (!c && /(광로|대로|중로|소로)\d?류|공원|주차장|광장|학교|유원지|공공청사|유통업무설비|하천|철도|유수지|저수지/.test(n)) return 'fac';
+  return 'etc';
+}
+function renderLU() {
+  const groups = { dup: ['지구단위계획구역', []], fac: ['도시·군계획시설', []], zone: ['용도지역', []], dist: ['용도지구·구역 (국토계획법)', []], etc: ['다른 법령에 따른 지역·지구', []] };
+  const seen = new Set();
+  luItems.forEach(it => { const key = it.code + it.name + it.cf; if (seen.has(key)) return; seen.add(key); groups[classify(it)][1].push(it); });
+  const facHit = groups.fac[1].filter(x => /저촉|포함/.test(x.cf));
+  const flags = [];
+  if (groups.dup[1].length) flags.push('<span class="flag warn">지구단위계획구역</span>');
+  if (facHit.length) flags.push('<span class="flag no">도시·군계획시설 저촉 ' + facHit.length + '건</span>');
+  else if (groups.fac[1].length) flags.push('<span class="flag ok">도시·군계획시설 접함 ' + groups.fac[1].length + '건</span>');
+  if (owner && /국유|도유|시 ?도유|군유|구유|시유/.test(owner.posesnSeCodeNm || '')) flags.push('<span class="flag no">국공유지</span>');
+  if (owner && +owner.cnrsPsnCo > 1) flags.push('<span class="flag warn">공유자 ' + esc(owner.cnrsPsnCo) + '명</span>');
+  $id('flags').innerHTML = flags.join('');
+  if (!luItems.length) { $id('lu').innerHTML = ''; return; }
+  $id('luLead').innerHTML = (groups.dup[1].length ? '<b class="warn">지구단위계획구역이에요.</b> 건폐율·용적률·높이·용도가 지구단위계획으로 따로 정해져 있을 수 있어 결정도서 확인이 필요해요. ' : '지구단위계획구역은 아니에요. ')
+    + (facHit.length ? '<b style="color:var(--no)">도시·군계획시설에 저촉(포함)되는 부분이 있어요.</b> 해당 부분은 시설 설치 전까지 건축이 제한될 수 있어요(법 제64조).' : (groups.fac[1].length ? '도시·군계획시설(도로 등)에 접해 있어요.' : '도시·군계획시설 정보가 없어요.'));
+  $id('lu').innerHTML = ['dup', 'fac', 'zone', 'dist', 'etc'].filter(k => groups[k][1].length).map(k =>
+    `<div class="lucard ${k === 'fac' && facHit.length ? 'hit' : ''}"><h3>${groups[k][0]}<span class="note">${groups[k][1].length}건</span></h3><ul>${groups[k][1].map(x => `<li><span>${esc(x.name)}</span>${x.cf ? `<span class="tagc ${esc(x.cf)}">${esc(x.cf)}</span>` : ''}</li>`).join('')}</ul></div>`).join('');
+}
+
+function renderTags() {
+  if (!landInfo) return;
+  const lc = landInfo.lc;
+  const t = [['지목', lc.lndcgrCodeNm], ['도로접면', lc.roadSideCodeNm], ['지형높이', lc.tpgrphHgCodeNm], ['지형형상', lc.tpgrphFrmCodeNm], ['토지이용상황', lc.ladUseSittnNm], ['기준연도', landInfo.year]];
+  $id('tags').innerHTML = t.map(x => `<div><span>${x[0]}</span>${esc(x[1] || '-')}</div>`).join('');
+  if (!owner) { $id('owner').innerHTML = '<div class="w"><span>소유 현황</span>조회 결과가 없어요.</div>'; return; }
+  let hold = '';
+  if (owner.ownshipChgDe) { const d = new Date(owner.ownshipChgDe); if (!isNaN(d)) { const y = (Date.now() - d) / 31557600000; hold = ' (보유 약 ' + f1(y) + '년)'; } }
+  const co = owner.cnrsPsnCo === undefined || owner.cnrsPsnCo === '' ? '-' : (+owner.cnrsPsnCo <= 1 ? owner.cnrsPsnCo + ' (공유자 없음)' : owner.cnrsPsnCo + '명');
+  const o = [['소유구분', owner.posesnSeCodeNm], ['공유인수', co], ['소유권 변동원인', owner.ownshipChgCauseCodeNm], ['소유권 변동일자', (owner.ownshipChgDe || '-') + hold], ['거주지구분', owner.resdncSeCodeNm], ['기준연월', owner.stdrYm]];
+  if (owner.nationInsttSeCodeNm && owner.nationInsttSeCodeNm !== '구분없음') o.splice(1, 0, ['국가기관구분', owner.nationInsttSeCodeNm]);
+  $id('owner').innerHTML = o.map(x => `<div><span>${x[0]}</span>${esc(x[1] || '-')}</div>`).join('') + (owner._count > 1 ? `<div class="w"><span>참고</span>소유 정보 ${owner._count}건 중 첫 번째예요(공유·집합건물일 수 있어요).</div>` : '');
+}
+
+/* 입지 점수 (참고용) */
+function renderSite() {
+  if (!landInfo) return;
+  const lc = landInfo.lc, use = luItems.map(x => x.name).join(', ');
+  const road = String(lc.roadSideCodeNm || ''), terrain = String(lc.tpgrphHgCodeNm || '') + String(lc.tpgrphFrmCodeNm || ''), jimok = String(lc.lndcgrCodeNm || '');
+  const A = last.A;
+  let basic = 0;
+  if (A >= 1000) basic += 8; else if (A >= 500) basic += 7; else if (A >= 150) basic += 5; else if (A > 0) basic += 2;
+  if (/^대$|대지|공장용지|창고용지|학교용지|주차장|잡종지/.test(jimok)) basic += 5;
+  else if (/전|답|과수원|목장용지|임야/.test(jimok)) basic += 2;
+  else if (/도로|하천|구거|제방|묘지|공원|유지/.test(jimok)) basic -= 4;
+  if (/평지/.test(terrain)) basic += 4; else if (/완경사/.test(terrain)) basic += 3; else if (/급경사|고지/.test(terrain)) basic -= 3;
+  if (/정방형|가로장방|세로장방/.test(terrain)) basic += 3; else if (/부정형|삼각형|역삼각|자루/.test(terrain)) basic -= 2;
+  basic = Math.max(0, Math.min(20, basic));
+  let reg = /일반주거|준주거|상업|공업|계획관리|생산관리|자연녹지/.test(last.z[0]) ? 22 : 12;
+  if (/개발제한/.test(use)) reg -= 10;
+  if (/문화재|상수원|자연환경|보호구역/.test(use)) reg -= 5;
+  if (luItems.some(x => classify(x) === 'fac' && /저촉|포함/.test(x.cf))) reg -= 6;
+  reg = Math.max(0, Math.min(25, reg));
+  let acc = 0;
+  if (/광대/.test(road)) acc = 15; else if (/중로/.test(road)) acc = 13; else if (/소로/.test(road)) acc = 10; else if (/세로\(가\)/.test(road)) acc = 8; else if (/세로/.test(road)) acc = 6;
+  let ter = slopeGradient !== null ? (slopeGradient <= 10 ? 25 : slopeGradient <= 20 ? 17 : slopeGradient <= 30 ? 9 : 2) : (/평지/.test(terrain) ? 20 : /완경사/.test(terrain) ? 15 : /급경사|고지/.test(terrain) ? 4 : 10);
+  let own = 15;
+  if (owner) {
+    if (/국유|도유|시 ?도유|군유|구유|시유/.test(owner.posesnSeCodeNm || '')) own -= 9;
+    if (+owner.cnrsPsnCo > 1) own -= Math.min(8, (+owner.cnrsPsnCo - 1) * 2);
+    if (/종중|종교/.test(owner.posesnSeCodeNm || '')) own -= 3;
+  }
+  own = Math.max(0, own);
+  const cats = [["토지 기본 조건", basic, 20], ["용도지역/규제", reg, 25], ["접근성/도로접면", acc, 15], ["지형 안정성", ter, 25], ["소유 관계", own, 15]];
+  const total = Math.round(cats.reduce((s, c) => s + c[1], 0));
+  const g = total >= 85 ? ["매우 적합", "건축부지로서 전반적인 입지 조건이 우수해요."] : total >= 70 ? ["적합", "대부분의 조건이 양호해 기본 건축 검토가 가능해요."] : total >= 55 ? ["조건부 적합", "건축은 가능하지만 일부 조건을 추가로 확인해야 해요."] : total >= 40 ? ["검토 필요", "토목·인허가·권리관계 검토를 먼저 하는 것이 좋아요."] : ["부적합 가능성", "현재 조건만으로는 건축 적합성이 낮아요."];
+  $id('sTotal').textContent = total; $id('sGrade').textContent = g[0]; $id('sHead').textContent = g[1];
+  $id('metrics').innerHTML = cats.map(c => `<div class="metric"><span>${c[0]}</span><div class="bar"><i style="width:${Math.round(c[1] / c[2] * 100)}%"></i></div><b>${Math.round(c[1])}/${c[2]}</b></div>`).join('');
+  const risks = [];
+  if (luItems.some(x => classify(x) === 'fac' && /저촉|포함/.test(x.cf))) risks.push('도시·군계획시설에 저촉되는 부분이 있어 해당 부분의 건축이 제한될 수 있어요.');
+  if (luItems.some(x => classify(x) === 'dup')) risks.push('지구단위계획구역이라 결정도서의 건축 기준을 따로 확인해야 해요.');
+  if (owner && /국유|도유|시 ?도유|군유|구유|시유/.test(owner.posesnSeCodeNm || '')) risks.push('국공유지라 매입·사용에 제한이 있어요.');
+  if (owner && +owner.cnrsPsnCo > 1) risks.push('공유자가 ' + owner.cnrsPsnCo + '명이라 매매·개발에 공유자 전원의 동의가 필요할 수 있어요.');
+  if (/개발제한|문화재|상수원|자연환경/.test(use)) risks.push('개발제한·보호 관련 지역·지구가 포함돼 인허가 제약이 있을 수 있어요.');
+  if (!road || /맹지/.test(road)) risks.push('도로접면 정보가 없거나 맹지라 진입도로 확보 검토가 필요해요.');
+  if (slopeGradient !== null && slopeGradient > 20) risks.push('경사도가 높아 절성토·옹벽·배수계획 검토가 필요해요.');
+  if (last.dev && A >= last.dev.v) risks.push('개발행위 허가 규모(' + last.dev.t + ')를 넘는 면적이에요.');
+  risks.push('점수는 참고용이며, 상세 검토 전 측량·지반조사·인허가 조건·등기부를 확인하세요.');
+  $id('risks').innerHTML = risks.map(r => `<li>${esc(r)}</li>`).join('');
+}
+
+/* ================== 3. 지번 검색 → 자동 채우기 ================== */
+async function handleSearch(q) {
+  msg('조회 중…');
+  const s = await safeJsonp("https://api.vworld.kr/req/search", { service: "search", request: "search", version: "2.0", size: 1, page: 1, type: "address", category: "parcel", format: "json", key: API_KEY, query: q });
+  const item = s.response && s.response.result && s.response.result.items && s.response.result.items[0];
+  if (!item) { msg('주소를 찾지 못했어요. 지번까지 정확히 입력해 주세요.'); return; }
+  const x = +item.point.x, y = +item.point.y, pnu = String(item.id);
+  addrLabel = String((item.address && item.address.parcel) || q);
+  move(x, y, 300);
+  slopeGradient = null; if ($id('slopeBox')) $id('slopeBox').innerHTML = '';
+  const year = new Date().getFullYear(), common = { pnu, key: API_KEY, domain: location.origin, format: "json" };
+  const lcReq = yr => safeJsonp("https://api.vworld.kr/ned/data/getLandCharacteristics", Object.assign({ stdrYear: yr }, common));
+  const [parcel, lc1, use, pos] = await Promise.all([
+    safeJsonp("https://api.vworld.kr/req/data", { key: API_KEY, service: "data", version: "2.0", request: "getfeature", format: "json", size: 1, page: 1, geometry: true, crs: "EPSG:4326", data: "LP_PA_CBND_BUBUN", attrfilter: "pnu:=:" + pnu }),
+    lcReq(year),
+    safeJsonp("https://api.vworld.kr/ned/data/getLandUseAttr", Object.assign({ numOfRows: 100 }, common)),
+    safeJsonp("https://api.vworld.kr/ned/data/getPossessionAttr", Object.assign({ numOfRows: 50 }, common))
+  ]);
+  try {
+    const ft = parcel.response.result.featureCollection.features[0];
+    let g = ft.geometry.coordinates; while (Array.isArray(g[0][0])) g = g[0];
+    drawParcelOnMap(g);
+    const lat0 = g[0][1] * Math.PI / 180;
+    poly = g.map(([lo, la]) => [(lo - g[0][0]) * 111320 * Math.cos(lat0), (la - g[0][1]) * 110540]);
+  } catch (e) { console.log("필지 경계 조회 실패", e); }
+
+  const keys = ["lndcgrCodeNm", "lndpclAr", "prposArea1Nm", "pblntfPclnd", "roadSideCodeNm", "tpgrphFrmCodeNm"];
+  let lcList = findObjectsByKeys(lc1, keys), usedYear = year;
+  if (!lcList.length) { lcList = findObjectsByKeys(await lcReq(year - 1), keys); usedYear = year - 1; }
+  const lc = latest(lcList);
+  landInfo = { lc, year: lcList.length ? usedYear : '' };
+
+  luItems = findObjectsByKeys(use, ["prposAreaDstrcCodeNm"]).map(f => ({ code: f.prposAreaDstrcCode || '', name: f.prposAreaDstrcCodeNm || '', cf: f.cnflcAtNm || '' }));
+  const posList = findObjectsByKeys(pos, ["posesnSeCodeNm", "ownshipChgCauseCodeNm"]);
+  owner = posList.length ? Object.assign({ _count: posList.length }, latest(posList)) : null;
+
+  const filled = [];
+  const ar = parseFloat(String(lc.lndpclAr || (owner && owner.lndpclAr) || '').replace(/[^0-9.]/g, ''));
+  if (ar) { $id('siteArea').value = ar; filled.push('대장면적'); }
+  const jg = parseFloat(String(lc.pblntfPclnd || (owner && owner.pblntfPclnd) || '').replace(/[^0-9.]/g, ''));
+  if (jg) { $id('jiga').value = jg; filled.push('공시지가'); }
+  const zoneNames = luItems.filter(x => /^UQA/.test(x.code)).map(x => x.name).join(' ') + ' ' + (lc.prposArea1Nm || '');
+  let zi = Z.findIndex(z => zoneNames.indexOf(z[0]) >= 0);
+  if (zi < 0) zi = Z.findIndex(z => zoneNames.indexOf(z[0].replace('지역', '')) >= 0);
+  if (zi >= 0) { $id('zone').value = zi; zoneDefaults(); filled.push('용도지역'); }
+  const multiZone = Z.filter(z => zoneNames.indexOf(z[0]) >= 0).length > 1;
+
+  renderTags(); renderLU();
+  $id('srcline').textContent = '브이월드 조회 · PNU ' + pnu + (filled.length ? ' · 자동 입력: ' + filled.join(', ') : '') + (multiZone ? ' · 둘 이상의 용도지역에 걸친 필지예요. 용도지역을 바꿔 가며 확인하세요.' : '') + ' · 조례 건폐율·용적률은 직접 확인 후 수정하세요.';
+  msg(filled.length ? '' : '필지는 찾았지만 토지특성 값을 받지 못했어요. 대지면적·용도지역·공시지가를 직접 입력해 주세요.');
+  calc();
+}
+
+/* ================== 4. 경사도 분석 (3D 모드) ================== */
+if ($id('btnSlope')) $id('btnSlope').addEventListener('click', function () {
+  slopeAnalysis = slopeAnalysis || window.slopeAnalysis;
+  if (!slopeAnalysis) { msg('경사도 분석 모듈이 아직 준비되지 않았어요. 지도가 다 뜬 뒤 다시 눌러 주세요.'); return; }
+  msg('지도에서 분석할 지점을 클릭하세요.');
+  $id('slopeBox').innerHTML = '<div class="note">지점을 선택하면 결과가 여기에 표시돼요.</div>';
+  slopeAnalysis.spotmarkerS = "https://map.vworld.kr/js/dtkmap/tool3d/libapis/slope/spotmarkerS.png";
+  slopeAnalysis.getPoint(function () { slopeAnalysis.analysisSlopeByPointStart($id('area').value, function () { msg(''); }, function () {}); });
+});
+if ($id('btnSlopeInit')) $id('btnSlopeInit').addEventListener('click', function () {
+  const t = window.slopeAnalysis || slopeAnalysis;
+  ["analysisSlopeByPointEnd", "clearSlopeAnalysis", "initSlopeAnalysis", "clear", "init"].forEach(m => { try { if (t && typeof t[m] === "function") t[m](); } catch (e) {} });
+  const tb = $id('slopeResultTable'); if (tb) tb.remove();
+  $id('slopeBox').innerHTML = ''; slopeGradient = null; if (last) renderSite();
+});
+new MutationObserver(function () {
+  const table = $id('slopeResultTable'), box = $id('slopeBox');
+  if (table && box && !box.contains(table)) { box.innerHTML = ''; box.appendChild(table); }
+  const gEl = $id('selectGradient');
+  const v = gEl ? parseFloat(String(gEl.innerText).replace(/[^0-9.\-]/g, '')) : NaN;
+  if (Number.isFinite(v) && v !== slopeGradient) { slopeGradient = v; if (last) renderSite(); }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+/* ================== 5. 리포트 PDF ================== */
+function loadS(src) { return new Promise((r, j) => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = j; document.head.appendChild(s); }); }
+function parcelSvg() {
+  const xs = poly.map(q => q[0]), ys = poly.map(q => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  const k = 220 / span, pts = poly.map(([x, y]) => `${(200 + (x - cx) * k).toFixed(1)},${(150 - (y - cy) * k).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 400 300" width="100%" style="background:#eef3f6;border-radius:12px"><polygon points="${pts}" fill="#1f5f8b" fill-opacity=".35" stroke="#1f5f8b" stroke-width="3"/></svg>`;
+}
+$id('pdf').addEventListener('click', async function () {
+  const pm = $id('pdfmsg'); pm.textContent = '리포트 만드는 중…';
+  try {
+    if (!window.html2canvas) await loadS('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadS('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const cl = $id('client').value.trim(), d = new Date();
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1000px;background:#fff;padding:28px;color:#16202a;font-family:Pretendard,sans-serif';
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1f5f8b;padding-bottom:10px;margin-bottom:16px">
+        <div><div style="font-size:30px;font-weight:800">토지 규제 분석 리포트</div><div style="color:#5f6b76">${esc(addrLabel)}${cl ? ' · ' + esc(cl) : ''}</div></div>
+        <div style="text-align:right;color:#5f6b76;font-size:14px">${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}<br>${esc($id('author').value)}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:18px;margin-bottom:16px">${parcelSvg()}<div>${$id('tags').outerHTML}<div style="height:8px"></div>${$id('owner').outerHTML}${$id('flags').outerHTML}</div></div>`;
+    document.querySelectorAll('.sec').forEach((s, i) => { if (i < 5) { const c = s.cloneNode(true); c.querySelectorAll('.slope').forEach(e => e.remove()); c.querySelectorAll('details').forEach(e => e.open = true); box.appendChild(c); } });
+    box.querySelectorAll('.uses').forEach(p => p.style.gridTemplateColumns = 'repeat(2,1fr)');
+    const foot = document.createElement('p'); foot.style.cssText = 'font-size:12px;color:#5f6b76';
+    foot.textContent = '본 자료는 사전 검토용입니다. 건축 가능 여부는 국토계획법 시행령 별표 원문 기준이며, 도시·군계획조례, 용도지구·구역, 지구단위계획, 다른 법령의 제한은 별도로 확인해야 합니다. 토지 정보 출처: 브이월드(국토교통부).';
+    box.appendChild(foot); document.body.appendChild(box);
+    const cv = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff', useCORS: true }); box.remove();
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), M = 8, iw = 194, ih = cv.height * iw / cv.width, ph = 281;
+    let yy = 0; while (yy < ih) { if (yy) doc.addPage(); doc.addImage(cv, 'JPEG', M, M - yy, iw, ih, undefined, 'FAST'); yy += ph; }
+    doc.save('토지규제분석_' + (addrLabel.replace(/[^\w가-힣 -]/g, '').trim() || '리포트') + '.pdf');
+    pm.textContent = '저장했어요.';
+  } catch (e) { pm.textContent = 'PDF를 만들지 못했어요: ' + (e && e.message || e); }
+});
+
+/* ================== 6. 이벤트 ================== */
+$id('sform').addEventListener('submit', function (e) { e.preventDefault(); const q = $id('searchInput').value.trim(); if (q) handleSearch(q); });
+$id('zone').addEventListener('change', function () { zoneDefaults(); calc(); });
+document.querySelectorAll('.facts input').forEach(i => i.addEventListener('input', calc));
+zoneDefaults(); calc();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function () {});
+</script>
+</body>
+</html>
