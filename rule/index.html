@@ -580,10 +580,26 @@ async function dataGo(op, pnu) {
 }
 async function loadBuildings(pnu, x, y) {
   bld = { mode: 'none', list: [], recap: null, err: '' };
+  // 1순위: 브이월드 용도별건물속성조회 (공개 샘플과 같은 API, 추가 키 불필요)
+  try {
+    const r = await safeJsonp('https://api.vworld.kr/ned/data/getBuildingUse', { pnu, key: API_KEY, domain: location.origin, format: 'json', numOfRows: 100 });
+    const seen = new Set();
+    let f = findObjectsByKeys(r, ['buldIdntfcNo', 'mainPrposCodeNm']).filter(b => { const k = b.buldIdntfcNo || JSON.stringify(b); if (seen.has(k)) return false; seen.add(k); return true; });
+    const heads = f.filter(b => /표제부/.test(b.buldKndCodeNm || ''));
+    if (heads.length) f = heads;
+    if (f.length && !DATA_GO_KEY) {
+      bld = { mode: 'reg', src: 'ned', recap: null, err: '', list: f.map(b => ({
+        bldNm: b.buldNm, dongNm: b.buldDongNm, mainAtchGbCdNm: b.buldMainAtachSeCodeNm, regstrKindCdNm: [b.buldKndCodeNm, b.agbldgSeCodeNm].filter(Boolean).join(' · '),
+        mainPurpsCdNm: b.mainPrposCodeNm, etcPurps: b.detailPrposCodeNm, strctCdNm: b.strctCodeNm, grndFlrCnt: b.groundFloorCo, ugrndFlrCnt: b.undgrndFloorCo,
+        heit: b.buldHg, archArea: b.buldBildngAr, totArea: b.buldTotar, vlRatEstmTotArea: nz(b.measrmtRt) * nz(b.buldPlotAr) / 100, bcRat: b.btlRt, vlRat: b.measrmtRt,
+        platArea: b.buldPlotAr, pmsDay: b.prmisnDe, useAprDay: b.useConfmDe, stdr: b.lastUpdtDt })) };
+      return;
+    }
+  } catch (e) { console.log('용도별건물 조회 실패', e); }
   if (DATA_GO_KEY) {
     try {
       const [title, recap] = await Promise.all([dataGo('getBrTitleInfo', pnu), dataGo('getBrRecapTitleInfo', pnu).catch(() => [])]);
-      bld = { mode: 'reg', list: title, recap: recap[0] || null, err: '' };
+      bld = { mode: 'reg', src: 'hub', list: title, recap: recap[0] || null, err: '' };
       return;
     } catch (e) { bld.err = e.message; }
   }
@@ -600,7 +616,7 @@ async function loadBuildings(pnu, x, y) {
 function renderBuildings() {
   const lead = $id('bLead'), sum = $id('bSum'), cards = $id('bCards');
   if (!bld) return;
-  const keyNote = DATA_GO_KEY ? '' : ' 건축물대장 상세(용도·면적·건폐율·용적률·사용승인일 등)는 공공데이터포털 인증키를 넣으면 표시돼요.';
+  const keyNote = '';
   if (bld.mode === 'basic') {
     sum.innerHTML = '';
     if (!bld.list.length) { lead.textContent = '이 필지 위치에서 확인되는 건축물이 없어요.' + (bld.err ? ' (' + bld.err + ')' : '') + keyNote; cards.innerHTML = ''; return; }
@@ -620,25 +636,25 @@ function renderBuildings() {
   const bc = rc && nz(rc.bcRat) ? nz(rc.bcRat) : (platArea ? archArea / platArea * 100 : 0);
   const vl = rc && nz(rc.vlRat) ? nz(rc.vlRat) : (platArea ? vlArea / platArea * 100 : 0);
   const maxVl = platArea * last.f, room = maxVl - vlArea;
-  lead.textContent = `건축물대장 표제부 ${L.length}건이에요 (주건축물 ${main.length}동).` + (rc ? ' 총괄표제부가 있어 합계는 총괄표제부 기준이에요.' : '');
+  lead.textContent = `건축물대장 표제부 ${L.length}건이에요 (주건축물 ${main.length}동).` + (rc ? ' 총괄표제부가 있어 합계는 총괄표제부 기준이에요.' : '') + (bld.src === 'ned' ? ' 출처: 브이월드 용도별건물정보' + (L[0] && L[0].stdr ? ' (' + L[0].stdr + ' 갱신)' : '') + '.' : ' 출처: 건축HUB 건축물대장.');
   sum.innerHTML = [
     ['연면적 합계', f1(totArea) + '㎡', f1(totArea / PY) + '평'],
     ['대장 건폐율', f1(bc) + '%', '적용 상한 ' + f0(last.b * 100) + '%'],
     ['대장 용적률', f1(vl) + '%', '적용 상한 ' + f0(last.f * 100) + '%'],
     ['남은 용적 (추정)', (room > 0 ? f1(room) : 0) + '㎡', room > 0 ? '용적률 산정 연면적 기준 증축 여유' : '적용 용적률을 이미 채웠어요']]
     .map(r => `<div><span>${r[0]}</span><b>${esc(r[1])}</b><small>${esc(r[2])}</small></div>`).join('');
-  const dt = v => { v = String(v || '').trim(); return v.length === 8 ? v.slice(0, 4) + '.' + v.slice(4, 6) + '.' + v.slice(6) : (v || '-'); };
+  const dt = v => { v = String(v || '').replace(/[^0-9]/g, ''); return v.length === 8 ? v.slice(0, 4) + '.' + v.slice(4, 6) + '.' + v.slice(6) : '-'; };
   cards.innerHTML = L.map(b => {
     const park = nz(b.indrMechUtcnt) + nz(b.oudrMechUtcnt) + nz(b.indrAutoUtcnt) + nz(b.oudrAutoUtcnt);
     const units = [nz(b.hhldCnt) ? b.hhldCnt + '세대' : '', nz(b.fmlyCnt) ? b.fmlyCnt + '가구' : '', nz(b.hoCnt) ? b.hoCnt + '호' : ''].filter(Boolean).join(' · ');
     const rows = [['주용도', b.mainPurpsCdNm + (b.etcPurps ? ' (' + b.etcPurps + ')' : '')], ['구조', b.strctCdNm], ['층수', '지상 ' + (b.grndFlrCnt || 0) + '층 / 지하 ' + (b.ugrndFlrCnt || 0) + '층'], ['높이', nz(b.heit) ? b.heit + 'm' : '-'],
       ['건축면적', f1(nz(b.archArea)) + '㎡'], ['연면적', f1(nz(b.totArea)) + '㎡'], ['건폐율 / 용적률', f1(nz(b.bcRat)) + '% / ' + f1(nz(b.vlRat)) + '%'], ['세대·가구·호', units || '-'], ['주차', park ? park + '대' : '-'], ['승강기', nz(b.rideUseElvtCnt) ? b.rideUseElvtCnt + '대' : '-'],
-      ['허가일', dt(b.pmsDay)], ['사용승인일', dt(b.useAprDay)]];
+      ['허가일', dt(b.pmsDay)], ['사용승인일', dt(b.useAprDay)]].filter(r => !(bld.src === 'ned' && /세대|주차|승강기/.test(r[0])));
     return `<div class="bcard"><h3>${esc(b.bldNm || b.dongNm || '건축물')}${b.dongNm && b.bldNm ? ' ' + esc(b.dongNm) : ''}<span>${esc((b.mainAtchGbCdNm || '') + ' · ' + (b.regstrKindCdNm || ''))}</span></h3><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1] == null || r[1] === 'undefined' ? '-' : r[1])}</dd>`).join('')}</dl></div>`;
   }).join('');
   const fl = $id('flags');
   if (fl && !/건축물/.test(fl.innerHTML)) fl.insertAdjacentHTML('beforeend', `<span class="flag info">건축물 ${main.length}동</span>`);
-  const old = L.map(b => String(b.useAprDay || '')).filter(v => v.length === 8).sort()[0];
+  const old = L.map(b => String(b.useAprDay || '').replace(/[^0-9]/g, '')).filter(v => v.length === 8).sort()[0];
   if (old) { const yrs = new Date().getFullYear() - +old.slice(0, 4); if (yrs >= 30) lead.textContent += ` 가장 오래된 건축물은 사용승인 후 약 ${yrs}년이 지났어요.`; }
 }
 
