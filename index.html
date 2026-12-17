@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내 땅 분석하기</title>
+
+  <meta name="theme-color" content="#e8622c">
+  <meta name="description" content="지번을 넣으면 규제 검토, 설계안 3종, 예상 개발수익, 입지 점수를 정리하는 토지 분석 앱">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="내 땅 분석">
+
+  <script>
+    /* ===== 설정: 브이월드 인증키는 여기 한 곳만 바꾸면 됩니다 ===== */
+    window.API_KEY = "여기에_브이월드_인증키";
+
+    /* 지도 모드: 휴대폰·태블릿은 2D, PC는 3D (화면의 버튼으로 바꾸면 기억해 둠) */
+    window.MAP_MODE = (function () {
+      try { var m = localStorage.getItem("mapMode"); if (m === "2d" || m === "3d") return m; } catch (e) {}
+      var touch = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+      return (touch || window.innerWidth < 900) ? "2d" : "3d";
+    })();
+    if (window.MAP_MODE === "3d") {
+      document.write('<script src="https://map.vworld.kr/js/webglMapInit.js.do?version=3.0&apiKey=' + window.API_KEY + '"><\/script>');
+      document.write('<script src="https://map.vworld.kr/js/dtkmap/tool3d/libapis/slope/slope_analysis_api.js"><\/script>');
+    } else {
+      document.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">');
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>');
+    }
+  </script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+  <style>
+    @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css");
+    :root{--bg:#fff;--ink:#1d1a16;--mute:#6f675d;--line:#e9e2d8;--soft:#fbf3ec;--acc:#e8622c;--acc2:#fde3d6}
+    *{box-sizing:border-box;min-width:0}
+    body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+    h1,h2,h3{line-height:1.15;margin:0}
+    .wrap{max-width:1400px;margin:0 auto;padding:0 18px}
+    input,select,button{font:inherit;color:inherit}
+    input,select{width:100%;min-height:40px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:#fff}
+    input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
+    button{min-height:40px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;font-weight:700}
+    .pri{background:var(--acc);color:#fff}.dark{background:#1d1a16;color:#fff}.sub{background:var(--acc2);color:var(--ink)}
+    label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+    .note{font-size:12px;color:var(--mute)}
+
+    .top{background:var(--acc);color:#fff;padding:16px 0}
+    .top .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+    .top h1{font-size:30px;font-weight:800;letter-spacing:-.02em}
+    .search{display:flex;gap:8px;flex:1;max-width:640px}
+    .search input{border:0;min-height:44px}.search button{min-height:44px;white-space:nowrap;flex:none}
+    #msg{margin-top:10px;font-size:14px;background:rgba(0,0,0,.2);border-radius:8px;padding:8px 12px;display:none}
+
+    .hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;padding:18px 0}
+    @media(max-width:980px){.hero{grid-template-columns:minmax(0,1fr)}}
+    .mapbox{position:relative;border-radius:16px;overflow:hidden;background:#d8dee6;height:560px}
+    #vmap3d{width:100%;height:100%}
+    .mode{position:absolute;right:12px;bottom:12px;z-index:1000;background:#fff;color:#1d1a16;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+    @media(max-width:700px){.search{flex-basis:100%;max-width:none}.mapbox{height:380px}.chip{min-width:0;padding:8px 10px}.chip b{font-size:15px}.top h1{font-size:24px}.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.metric{grid-template-columns:96px 1fr 44px}}
+    .chip{position:absolute;right:12px;top:12px;z-index:30;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:180px}
+    .chip .ok{font-size:11px;color:var(--acc);font-weight:700;border:1px solid var(--acc);border-radius:99px;padding:1px 8px;display:inline-block;margin-bottom:4px}
+    .chip .r{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+    .chip b{color:var(--acc);font-size:18px}
+    .facts h2{font-size:20px;margin-bottom:8px}
+    .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .form .w{grid-column:1/-1}
+    .src{font-size:12px;color:var(--mute);margin-top:8px}
+    .tags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:12px}
+    .tags div{background:var(--soft);border-radius:9px;padding:7px 10px;font-size:13px}
+    .tags span{display:block;font-size:11px;color:var(--mute)}
+    .tags .w{grid-column:1/-1}
+
+    .sec{padding:6px 0 24px}
+    .sec h2{font-size:26px;margin-bottom:4px}
+    .sec>p{margin:0 0 12px;color:var(--mute)}
+    table{width:100%;border-collapse:collapse}
+    th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+    th{font-size:12px;color:var(--mute);font-weight:600;background:var(--soft)}
+    td.n{font-weight:600}
+    .warn{color:var(--acc);font-weight:600}
+
+    .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    @media(max-width:980px){.plans{grid-template-columns:minmax(0,1fr)}}
+    .plan{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+    .plan.best{border:2px solid var(--acc)}
+    .ph{display:flex;justify-content:space-between;align-items:baseline;padding:12px 14px 0}
+    .ph h3{font-size:17px}.ph span{font-size:12px;color:var(--mute)}
+    .pic{background:var(--soft);margin:10px 14px;border-radius:12px;height:190px}
+    .pic svg{width:100%;height:100%;display:block}
+    .roi{display:flex;justify-content:space-between;align-items:center;margin:0 14px;padding:9px 12px;background:var(--acc2);border-radius:11px}
+    .roi b{font-size:26px;color:var(--acc)}
+    .st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;padding:10px 6px;gap:4px}
+    .st small{display:block;font-size:11px;color:var(--mute)}.st b{font-size:15px}
+    .kv{padding:0 14px 12px;font-size:13px}
+    .kv div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px dashed var(--line)}
+    .kv div span:first-child{white-space:nowrap}
+    .kv div span:last-child{font-weight:600;text-align:right}
+
+    .site{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+    @media(max-width:980px){.site{grid-template-columns:minmax(0,1fr)}}
+    .score{display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:14px}
+    .ring{width:92px;height:92px;border-radius:50%;border:8px solid var(--acc2);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:var(--acc);flex:none}
+    .grade{display:inline-block;background:var(--acc2);color:var(--acc);font-weight:800;border-radius:99px;padding:3px 10px;font-size:12px}
+    .metric{display:grid;grid-template-columns:120px 1fr 48px;gap:8px;align-items:center;font-size:13px;padding:4px 0}
+    .bar{height:8px;background:#eee6dc;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+    .risks{margin:10px 0 0;padding-left:18px;font-size:13px}
+    .slope{border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+    .slope .g{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
+    .slope select{width:160px}
+    #slopeBox{margin-top:10px;font-size:13px}
+    #slopeResultTable{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:8px}
+    #slopeResultTable li{display:flex;justify-content:space-between;padding:3px 0}
+
+    .ass{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
+    .act{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+  </style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="row">
+      <h1>내 땅 분석하기</h1>
+      <form class="search" id="sform">
+        <input id="searchInput" placeholder="지번주소 입력 (예: 대구광역시 동구 신암동 123-4)">
+        <button type="submit" class="dark">분석</button>
+      </form>
+    </div>
+    <div id="msg"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="mapbox">
+      <div id="vmap3d"></div>
+      <button type="button" class="mode" id="btnMode"></button>
+      <div class="chip"><span class="ok">분석 결과</span>
+        <div class="r"><span>용적률</span><b id="cFar"></b></div>
+        <div class="r"><span>건폐율</span><b id="cBcr"></b></div>
+        <div class="r"><span>최고 수익률</span><b id="cRoi"></b></div>
+      </div>
+    </div>
+    <div class="facts">
+      <h2>필지 정보</h2>
+      <div class="form">
+        <div class="w"><label for="zone">용도지역</label><select id="zone"></select></div>
+        <div><label for="siteArea">대지면적 (㎡)</label><input id="siteArea" type="number" value="330"></div>
+        <div><label for="jiga">공시지가 (원/㎡)</label><input id="jiga" type="number" value="1500000"></div>
+        <div><label for="bcrA">적용 건폐율 (%)</label><input id="bcrA" type="number"></div>
+        <div><label for="farA">적용 용적률 (%)</label><input id="farA" type="number"></div>
+        <div class="w"><label for="land">토지 매입가 (만원)</label><input id="land" type="number" placeholder="비우면 공시지가 × 1.3"></div>
+      </div>
+      <div class="tags" id="tags"></div>
+      <p class="src" id="srcline">지번을 검색하면 토지특성·토지이용계획이 자동으로 채워져요. 지금은 예시 값이에요.</p>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>규제 검토</h2>
+    <p id="regLead"></p>
+    <table><thead><tr><th>항목</th><th>국토계획법 시행령 기준</th><th>적용 값</th><th>근거·비고</th></tr></thead><tbody id="reg"></tbody></table>
+  </section>
+
+  <section class="sec">
+    <h2>설계안 3종 비교</h2>
+    <p>필지 규제 안에서 지을 수 있는 대표 유형 세 가지를 같은 조건으로 비교했어요.</p>
+    <div class="plans" id="plans"></div>
+  </section>
+
+  <section class="sec">
+    <h2>입지 분석</h2>
+    <p>토지특성·토지이용계획과 경사도 분석 결과로 매긴 참고 점수예요.</p>
+    <div class="site">
+      <div>
+        <div class="score"><div class="ring" id="sTotal">-</div><div><span class="grade" id="sGrade">검색 전</span><div id="sHead" style="margin-top:6px;font-weight:700">지번을 검색하면 점수가 계산돼요.</div></div></div>
+        <div class="slope">
+          <b>경사도 분석</b>
+          <div class="note">버튼을 누른 뒤 지도에서 필지 위치를 클릭하세요. 결과는 자동으로 입지 점수에 반영돼요.</div>
+          <div class="g">
+            <div><label for="area">분석영역 넓이</label>
+              <select id="area"><option value="10000">10,000 ㎡</option><option value="50000">50,000 ㎡</option><option value="100000">100,000 ㎡</option></select></div>
+            <button type="button" class="sub" id="btnSlope">지점 선택 후 분석</button>
+            <button type="button" class="sub" id="btnSlopeInit">초기화</button>
+          </div>
+          <div id="slopeBox"></div>
+        </div>
+      </div>
+      <div>
+        <div id="metrics"></div>
+        <ul class="risks" id="risks"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>사업성 가정</h2>
+    <p>평당 금액은 만원 단위예요. 지역 시세에 맞게 고치면 수익률이 바로 바뀌어요. 기본값은 예시예요.</p>
+    <div class="ass">
+      <div><label for="c1">다세대 건축비 /평</label><input id="c1" type="number" value="700"></div>
+      <div><label for="p1">다세대 분양가 /평</label><input id="p1" type="number" value="1500"></div>
+      <div><label for="c2">다가구 건축비 /평</label><input id="c2" type="number" value="680"></div>
+      <div><label for="p2">다가구 매각가 /평</label><input id="p2" type="number" value="1300"></div>
+      <div><label for="c3">상가주택 건축비 /평</label><input id="c3" type="number" value="780"></div>
+      <div><label for="p3">상가주택 매각가 /평</label><input id="p3" type="number" value="1600"></div>
+      <div><label for="etc">기타 비용 (%)</label><input id="etc" type="number" value="10"></div>
+      <div><label for="author">작성 (리포트 표기)</label><input id="author" value="주현이앤씨 김현철"></div>
+      <div><label for="client">고객명</label><input id="client" placeholder="예: 홍길동 님"></div>
+    </div>
+    <div class="act">
+      <button class="pri" id="pdf" type="button">리포트 PDF 저장</button>
+      <span class="note" id="pdfmsg"></span>
+    </div>
+    <p class="note" style="margin-top:16px">사전 검토용 추정치예요. 실제 건축 가능 규모는 지자체 도시계획조례, 지구단위계획, 일조 등의 확보를 위한 높이 제한, 주차 대수, 도로 조건에 따라 달라져요.</p>
+  </section>
+</main>
+
+<script>
+/* ================== 1. 지도 (PC 3D / 휴대폰 2D) ================== */
+const API_KEY = window.API_KEY;
+const IS3D = window.MAP_MODE === "3d" && window.vw && vw.Map;
+let map = null, map2d = null, parcel2d = null, slopeAnalysis = null;
+document.getElementById('btnMode').textContent = IS3D ? '2D 지도로 보기' : '3D 지도로 보기 (PC 권장)';
+document.getElementById('btnMode').addEventListener('click', function () {
+  try { localStorage.setItem('mapMode', IS3D ? '2d' : '3d'); } catch (e) {}
+  location.reload();
+});
+
+if (IS3D) {
+  map = new vw.Map();
+  map.setOption({
+    mapId: "vmap3d",
+    initPosition: new vw.CameraPosition(new vw.CoordZ(128.6014, 35.8714, 12000), new vw.Direction(0, -90, 0)),
+    logo: true, navigation: true
+  });
+  map.start();
+  vw.ws3dInitCallBack = function () {
+    try {
+      var layer = new vw.Layers(), source = new vw.source.TileWMS();
+      source.setLayers("lp_pa_cbnd_bubun,lp_pa_cbnd_bonbun");
+      source.setStyles("lp_pa_cbnd_bubun_line,lp_pa_cbnd_bonbun_line");
+      source.setUrl(`https://api.vworld.kr/req/wms?Key=${API_KEY}&`);
+      layer.add(new vw.layer.Tile(source));
+    } catch (e) { console.log("지적도 레이어 실패", e); }
+    try { const fb = map.getElementById('facility_build'); fb && fb.hide && fb.hide(); } catch (e) {}
+    try { const fa = map.getElementById('facility_build_all'); fa && fa.show && fa.show(); } catch (e) {}
+    slopeAnalysis = window.slopeAnalysis;
+  };
+} else if (window.L) {
+  map2d = L.map('vmap3d', { zoomControl: true, attributionControl: true }).setView([35.8714, 128.6014], 13);
+  const base = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${API_KEY}/Base/{z}/{y}/{x}.png`, { maxZoom: 19, minZoom: 6, attribution: '© 브이월드' });
+  const sat = L.tileLayer(`https://api.vworld.kr/req/wmts/1.0.0/${API_KEY}/Satellite/{z}/{y}/{x}.jpeg`, { maxZoom: 19, minZoom: 6, attribution: '© 브이월드' });
+  base.addTo(map2d);
+  const cad = L.tileLayer.wms('https://api.vworld.kr/req/wms', {
+    layers: 'lp_pa_cbnd_bubun,lp_pa_cbnd_bonbun', styles: 'lp_pa_cbnd_bubun_line,lp_pa_cbnd_bonbun_line',
+    format: 'image/png', transparent: true, version: '1.3.0', key: API_KEY, domain: location.origin, minZoom: 16, maxZoom: 19
+  }).addTo(map2d);
+  L.control.layers({ '일반지도': base, '항공사진': sat }, { '지적도': cad }, { position: 'bottomleft' }).addTo(map2d);
+  document.querySelector('.slope').innerHTML = '<b>경사도 분석</b><div class="note">경사도 분석은 PC의 3D 지도 모드에서 쓸 수 있어요. 지금은 토지특성의 지형 정보로 점수를 매겨요.</div>';
+}
+
+function move(x, y, z) {
+  if (map) map.moveTo(new vw.CameraPosition(new vw.CoordZ(x, y, z), new vw.Direction(0, -90, 0)));
+  else if (map2d) map2d.setView([y, x], 18);
+}
+function drawParcelOnMap(g) {
+  if (map) {
+    try { map.removeObjectById("parcel"); } catch (e) {}
+    const pg = new vw.geom.Polygon(new vw.Collection(g.map(c => new vw.Coord(c[0], c[1]))));
+    pg.setFillColor(new vw.Color(232, 98, 44, 110)); pg.setWidth(3); pg.setId("parcel"); pg.create();
+  } else if (map2d) {
+    if (parcel2d) map2d.removeLayer(parcel2d);
+    parcel2d = L.polygon(g.map(c => [c[1], c[0]]), { color: '#e8622c', weight: 3, fillOpacity: .35 }).addTo(map2d);
+    map2d.fitBounds(parcel2d.getBounds(), { maxZoom: 19, padding: [40, 40] });
+  }
+}
+
+function safeJsonp(url, data) {
+  return new Promise(function (resolve) {
+    $.ajax({ type: "get", url: url, data: data || {}, dataType: "jsonp", jsonp: "callback", timeout: 10000,
+      success: function (res) { resolve(res || {}); },
+      error: function (x, s, e) { console.log("VWorld API 실패", url, s, e); resolve({}); } });
+  });
+}
+
+/* 샘플의 응답 탐색 함수 (응답 구조가 달라도 값을 찾아냄) */
+function hasVal(o) { return o && typeof o === "object" && Object.values(o).some(v => v !== undefined && v !== null && String(v).trim() !== ""); }
+function findObjectsByKeys(src, keys) {
+  const out = [], seen = new Set();
+  (function walk(v) {
+    if (!v || typeof v !== "object" || seen.has(v)) return; seen.add(v);
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (keys.some(k => Object.prototype.hasOwnProperty.call(v, k)) && hasVal(v)) out.push(v);
+    Object.keys(v).forEach(k => walk(v[k]));
+  })(src);
+  return out;
+}
+function latest(list) {
+  list = (list || []).filter(hasVal); if (!list.length) return {};
+  const d = o => String(o.lastUpdtDt || o.stdrYear || "").replace(/[^0-9]/g, "");
+  return list.slice().sort((a, b) => d(b).localeCompare(d(a)))[0] || {};
+}
+function allValues(src, key) {
+  const vals = [], seen = new Set();
+  (function walk(v) {
+    if (!v || typeof v !== "object" || seen.has(v)) return; seen.add(v);
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (Object.prototype.hasOwnProperty.call(v, key)) {
+      [].concat(v[key]).forEach(x => { if (x !== undefined && x !== null && String(x).trim() !== "") vals.push(String(x).trim()); });
+    }
+    Object.keys(v).forEach(k => walk(v[k]));
+  })(src);
+  return vals;
+}
+
+/* ================== 2. 분석 로직 ================== */
+const Z = [
+  ["제1종전용주거지역",50,50,100,0],["제2종전용주거지역",50,50,150,0],["제1종일반주거지역",60,100,200,4],["제2종일반주거지역",60,100,250,0],["제3종일반주거지역",50,100,300,0],["준주거지역",70,200,500,0],
+  ["중심상업지역",90,200,1500,0],["일반상업지역",80,200,1300,0],["근린상업지역",70,200,900,0],["유통상업지역",80,200,1100,0],
+  ["전용공업지역",70,150,300,0],["일반공업지역",70,150,350,0],["준공업지역",70,150,400,0],
+  ["보전녹지지역",20,50,80,4],["생산녹지지역",20,50,100,4],["자연녹지지역",20,50,100,4],
+  ["보전관리지역",20,50,80,4],["생산관리지역",20,50,80,4],["계획관리지역",40,50,100,4],["농림지역",20,50,80,0],["자연환경보전지역",20,50,80,0]];
+const $id = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PY = 3.3058;
+const f0 = n => Math.round(n).toLocaleString('ko-KR');
+const f1 = n => (Math.round(n * 10) / 10).toLocaleString('ko-KR');
+const won = m => { m = Math.round(m); const a = Math.trunc(m / 10000), b = Math.abs(m % 10000); return (m < 0 && a === 0 ? '-' : '') + (a ? a + '억 ' : '') + (b ? f0(b) + '만' : (a ? '' : '0')) + '원'; };
+const num = id => parseFloat($id(id).value) || 0;
+
+$id('zone').innerHTML = Z.map((z, i) => `<option value="${i}">${z[0]}</option>`).join('');
+$id('zone').value = 3;
+
+let poly = [[0,0],[16,-3],[22,15],[3,20]]; // 예시 필지 (m) — 리포트용 그림
+let addrLabel = '예시 필지';
+let landInfo = null;   // 토지특성/이용계획 조회 결과
+let slopeGradient = null;
+let last = null;
+
+function msg(t) { const m = $id('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; }
+function zoneDefaults() { const z = Z[+$id('zone').value]; $id('bcrA').value = z[1]; $id('farA').value = z[3]; }
+
+function calc() {
+  const z = Z[+$id('zone').value], A = num('siteArea'), b = Math.min(num('bcrA'), z[1]) / 100, f = Math.min(num('farA'), z[3]) / 100;
+  const land = num('land') || A * num('jiga') * 1.3 / 10000;
+  const fp = A * b * 0.9, etc = num('etc') / 100, cap = z[4] || 99;
+  const mk = o => { const build = o.gfa + o.pil, cost = (land + build / PY * o.c) * (1 + etc), rev = o.gfa / PY * o.p;
+    return Object.assign(o, { cost, rev, prof: rev - cost, roi: cost ? (rev - cost) / cost * 100 : 0, bcr: A ? fp / A * 100 : 0, far: A ? o.gfa / A * 100 : 0 }); };
+  const P = [];
+  { let fl = Math.min(4, cap > 4 ? 4 : cap - 1 || 4), g = Math.min(fp * fl, A * f); fl = Math.max(1, Math.ceil(g / fp - 0.01));
+    P.push(mk({ name: '설계안 1', type: '다세대/연립', gfa: g, pil: fp, fl: fl + 1, units: Math.max(1, Math.floor(g / 70)), unitN: '세대 (약 21평형)', c: num('c1'), p: num('p1'), kind: 1, note: '1층 필로티 주차 + 주택 ' + fl + '개층' })); }
+  { let fl = Math.min(3, cap - 1 || 3), g = Math.min(fp * fl, 660, A * f); fl = Math.max(1, Math.ceil(g / fp - 0.01));
+    P.push(mk({ name: '설계안 2', type: '단독/다가구', gfa: g, pil: fp, fl: fl + 1, units: Math.min(19, Math.max(1, Math.floor(g / 50))), unitN: '가구 (19가구 이하)', c: num('c2'), p: num('p2'), kind: 2, note: '1층 필로티 + 주택 ' + fl + '개층, 주택 바닥면적 660㎡ 이하' })); }
+  { let g = Math.min(A * f * 0.95, fp * cap), fl = Math.max(1, Math.ceil(g / fp - 0.01)); const sh = Math.min(2, Math.max(1, fl - 1));
+    P.push(mk({ name: '설계안 3', type: '상가주택', gfa: g, pil: 0, fl, units: fl - sh, unitN: '개층 주택 + 상가 ' + sh + '개층', c: num('c3'), p: num('p3'), kind: 3, shop: sh, note: '저층 근린생활시설 + 상층 주택' })); }
+  last = { z, A, b, f, land, fp, P, best: P.reduce((a, c) => c.roi > a.roi ? c : a) };
+  render();
+  renderSite();
+}
+
+function render() {
+  const { z, A, b, f, land, fp, P, best } = last;
+  $id('cFar').textContent = f0(f * 100) + '%'; $id('cBcr').textContent = f0(b * 100) + '%'; $id('cRoi').textContent = f1(best.roi) + '%';
+  let lead = `${z[0]}이에요. 대지 ${f1(A)}㎡에 건축면적 최대 ${f1(A * b)}㎡, 연면적(용적률 산정용) 최대 ${f1(A * f)}㎡까지 가능해요.`;
+  const capTxt = z[4] ? `${z[4]}층 이하` : '별도 층수 상한 없음';
+  const rows = [
+    ['용도지역', z[0], z[0], '토지이용계획확인서로 최종 확인'],
+    ['건폐율', z[1] + '% 이하', f0(b * 100) + '%', '시행령 제84조 제1항 · 조례로 강화 가능'],
+    ['용적률', z[2] + '% ~ ' + z[3] + '%', f0(f * 100) + '%', '시행령 제85조 제1항 · 조례 값 확인 필요'],
+    ['층수', capTxt, capTxt, z[4] ? '시행령 별표 기준 · 지역별 차이 확인' : '높이 제한·지구단위계획 확인'],
+    ['최대 건축면적', '', f1(A * b) + '㎡ (' + f1(A * b / PY) + '평)', '대지면적 × 건폐율'],
+    ['최대 연면적', '', f1(A * f) + '㎡ (' + f1(A * f / PY) + '평)', '대지면적 × 용적률 (지하·필로티 주차 제외)'],
+    ['토지 매입가', '', won(land), num('land') ? '직접 입력' : '공시지가 × 1.3 추정']];
+  if (landInfo && landInfo.districts) rows.splice(1, 0, ['용도지역·지구 (조회)', '', landInfo.districts, '토지이용계획 API 조회값']);
+  $id('reg').innerHTML = rows.map(r => `<tr><td>${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+  $id('regLead').innerHTML = esc(lead) + ((num('farA') > z[3] || num('bcrA') > z[1]) ? ' <span class="warn">입력한 값이 시행령 상한을 넘어 상한으로 계산했어요.</span>' : '');
+  $id('plans').innerHTML = P.map(p => `<article class="plan${p === best ? ' best' : ''}">
+    <div class="ph"><h3>${p.name}</h3><span>${p.type}${p === best ? ' · 추천' : ''}</span></div>
+    <div class="pic">${iso(p, fp)}</div>
+    <div class="roi"><span>예상 개발수익률</span><b>${f1(p.roi)}%</b></div>
+    <div class="st"><div><small>건폐율</small><b>${f0(p.bcr)}%</b></div><div><small>용적률</small><b>${f0(p.far)}%</b></div><div><small>최대층수</small><b>${p.fl}층</b></div></div>
+    <div class="kv">
+      <div><span>구성</span><span>${p.note}</span></div>
+      <div><span>연면적 (용적률 산정)</span><span>${f1(p.gfa)}㎡ · ${f1(p.gfa / PY)}평</span></div>
+      <div><span>규모</span><span>${p.units}${p.unitN}</span></div>
+      <div><span>총사업비</span><span>${won(p.cost)}</span></div>
+      <div><span>예상 매출</span><span>${won(p.rev)}</span></div>
+      <div><span>예상 개발이익</span><span>${won(p.prof)}</span></div>
+    </div></article>`).join('');
+}
+
+function iso(p, fp) {
+  const s = Math.sqrt(Math.max(fp, 1)), w = s * 1.15, d = s / 1.15, h = 3.2, c = 0.866, sn = 0.5;
+  const P = (x, y, z) => [(x - y) * c, (x + y) * sn - z];
+  const H = p.fl * h, pts = [P(0,0,0),P(w,0,0),P(w,d,0),P(0,d,0),P(0,0,H),P(w,0,H),P(w,d,H),P(0,d,H)];
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+  const mx = Math.min(...xs) - 6, my = Math.min(...ys) - 6, W = Math.max(...xs) - mx + 6, Hh = Math.max(...ys) - my + 8;
+  const pg = (a, fill, st) => `<polygon points="${a.map(q => q.map(v => v.toFixed(2)).join(',')).join(' ')}" fill="${fill}" stroke="${st || '#5b6470'}" stroke-width="${W / 300}"/>`;
+  let o = pg([P(-3,-3,0),P(w+3,-3,0),P(w+3,d+3,0),P(-3,d+3,0)], '#e3dbcf', '#cfc5b6');
+  for (let i = 0; i < p.fl; i++) {
+    const z0 = i * h, z1 = z0 + h, pil = (p.kind !== 3 && i === 0), shop = (p.kind === 3 && i < p.shop);
+    if (pil) {
+      o += pg([P(0,d,z1-.4),P(w,d,z1-.4),P(w,d,z1),P(0,d,z1)], '#dfe3e8'); o += pg([P(w,0,z1-.4),P(w,d,z1-.4),P(w,d,z1),P(w,0,z1)], '#c9ced6');
+      [[.3,d-.3],[w-.3,d-.3],[w-.3,.3]].forEach(([x, y]) => { o += pg([P(x-.25,y,z0),P(x+.25,y,z0),P(x+.25,y,z1),P(x-.25,y,z1)], '#c9ced6'); });
+      continue;
+    }
+    o += pg([P(0,d,z0),P(w,d,z0),P(w,d,z1),P(0,d,z1)], '#eef1f4'); o += pg([P(w,0,z0),P(w,d,z0),P(w,d,z1),P(w,0,z1)], '#d3d8df');
+    const n = Math.max(2, Math.round(w / 2.6)), m = Math.max(2, Math.round(d / 2.6)), a = shop ? .15 : .9, b2 = shop ? .1 : 1;
+    for (let k = 0; k < n; k++) { const x0 = w*(k+.2)/n, x1 = w*(k+.8)/n; o += pg([P(x0,d,z0+a),P(x1,d,z0+a),P(x1,d,z1-b2),P(x0,d,z1-b2)], shop ? '#8fc3e8' : '#7c97b3', 'none'); }
+    for (let k = 0; k < m; k++) { const y0 = d*(k+.2)/m, y1 = d*(k+.8)/m; o += pg([P(w,y0,z0+a),P(w,y1,z0+a),P(w,y1,z1-b2),P(w,y0,z1-b2)], shop ? '#6fa9d3' : '#647f9b', 'none'); }
+  }
+  o += pg([pts[4],pts[5],pts[6],pts[7]], '#f7f8fa');
+  if (p.kind === 1) { const a = w*.55, b = d*.2, t = H+2.2;
+    o += pg([P(a,b,t),P(a+w*.25,b,t),P(a+w*.25,b+d*.35,t),P(a,b+d*.35,t)], '#f7f8fa');
+    o += pg([P(a,b+d*.35,H),P(a+w*.25,b+d*.35,H),P(a+w*.25,b+d*.35,t),P(a,b+d*.35,t)], '#eef1f4');
+    o += pg([P(a+w*.25,b,H),P(a+w*.25,b+d*.35,H),P(a+w*.25,b+d*.35,t),P(a+w*.25,b,t)], '#d3d8df'); }
+  if (p.kind === 3) { o += pg([P(0,d,H),P(w,d,H),P(w,d,H+1),P(0,d,H+1)], '#eef1f4'); o += pg([P(w,0,H),P(w,d,H),P(w,d,H+1),P(w,0,H+1)], '#d3d8df'); }
+  return `<svg viewBox="${mx} ${my} ${W} ${Hh}" preserveAspectRatio="xMidYMid meet">${o}</svg>`;
+}
+
+/* 입지 점수: 샘플 로직을 바탕으로, '건축 규모'는 기존 건물 값 대신 법정 한도 기준으로 변경 */
+function renderSite() {
+  if (!landInfo) return;
+  const lc = landInfo.lc, use = landInfo.districts || '', conflict = landInfo.conflict || '';
+  const road = String(lc.roadSideCodeNm || ''), terrain = String(lc.tpgrphFrmCodeNm || ''), jimok = String(lc.lndcgrCodeNm || '');
+  const A = last.A;
+  let basic = 0;
+  if (A >= 1000) basic += 8; else if (A >= 500) basic += 7; else if (A >= 150) basic += 5; else if (A > 0) basic += 2;
+  if (/^대$|대지|공장용지|창고용지|학교용지|주차장|잡종지/.test(jimok)) basic += 5;
+  else if (/전|답|과수원|목장용지|임야/.test(jimok)) basic += 2;
+  else if (/도로|하천|구거|제방|묘지|공원|유지/.test(jimok)) basic -= 4;
+  if (/평지/.test(terrain)) basic += 4; else if (/완경사/.test(terrain)) basic += 3; else if (/급경사|고지/.test(terrain)) basic -= 3;
+  if (/정방형|가로장방|세로장방/.test(terrain)) basic += 3; else if (/부정형|삼각형|역삼각|자루/.test(terrain)) basic -= 2;
+  basic = Math.max(0, Math.min(20, basic));
+
+  let reg = 0;
+  if (/일반주거|준주거|상업|공업|계획관리|생산관리|자연녹지/.test(use)) reg += 16;
+  else if (use) reg += 6;
+  if (/개발제한/.test(use)) reg -= 10;
+  if (/보전|문화재|상수원|자연환경/.test(use)) reg -= 6;
+  if (/공원|하천|농림/.test(use)) reg -= 4;
+  if (/저촉/.test(conflict) && !/^포함$/.test(conflict)) reg -= 3;
+  if (/지구단위계획/.test(use)) reg += 0;
+  reg = Math.max(0, Math.min(25, reg + 9));
+
+  let acc = 0;
+  if (/광대/.test(road)) acc = 15; else if (/중로/.test(road)) acc = 13; else if (/소로/.test(road)) acc = 10; else if (/세로\(가\)/.test(road)) acc = 8; else if (/세로/.test(road)) acc = 6; else if (/맹지/.test(road)) acc = 0;
+
+  let ter = 0;
+  if (slopeGradient !== null) { ter = slopeGradient <= 10 ? 25 : slopeGradient <= 20 ? 17 : slopeGradient <= 30 ? 9 : 2; }
+  else if (/평지/.test(terrain)) ter = 20; else if (/완경사/.test(terrain)) ter = 15; else if (/급경사|고지/.test(terrain)) ter = 4; else ter = 10;
+
+  const gfa = A * last.f;
+  let scale = gfa >= 1000 ? 15 : gfa >= 500 ? 11 : gfa >= 250 ? 7 : gfa > 0 ? 4 : 0;
+
+  const cats = [["토지 기본 조건", basic, 20], ["용도지역/규제", reg, 25], ["접근성/도로접면", acc, 15], ["지형 안정성", ter, 25], ["건축 규모 (법정 한도)", scale, 15]];
+  const total = Math.round(cats.reduce((s, c) => s + c[1], 0));
+  const g = total >= 85 ? ["매우 적합", "건축부지로서 전반적인 입지 조건이 우수해요."] : total >= 70 ? ["적합", "대부분의 조건이 양호해 기본 건축 검토가 가능해요."] : total >= 55 ? ["조건부 적합", "건축은 가능하지만 일부 조건을 추가로 확인해야 해요."] : total >= 40 ? ["검토 필요", "토목·인허가 검토를 먼저 하는 것이 좋아요."] : ["부적합 가능성", "현재 조건만으로는 건축 적합성이 낮아요."];
+  $id('sTotal').textContent = total; $id('sGrade').textContent = g[0]; $id('sHead').textContent = g[1];
+  $id('metrics').innerHTML = cats.map(c => `<div class="metric"><span>${c[0]}</span><div class="bar"><i style="width:${Math.round(c[1] / c[2] * 100)}%"></i></div><b>${Math.round(c[1])}/${c[2]}</b></div>`).join('');
+  const risks = [];
+  if (slopeGradient === null) risks.push('경사도 분석 전이라 지형 점수는 토지특성의 지형높이로 추정했어요.');
+  if (/개발제한|보전|문화재|상수원|공원|하천|농림|자연환경/.test(use)) risks.push('용도지역·지구에 인허가 제약이 있을 수 있는 항목이 포함돼 있어요.');
+  if (!road || /맹지/.test(road)) risks.push('도로접면 정보가 없거나 맹지라 진입도로 확보 검토가 필요해요.');
+  if (slopeGradient !== null && slopeGradient > 20) risks.push('경사도가 높아 절성토, 옹벽, 배수계획 검토가 필요해요.');
+  if (/지구단위계획/.test(use)) risks.push('지구단위계획구역이라 건폐율·용적률·용도가 별도로 정해져 있을 수 있어요.');
+  risks.push('점수는 참고용이며, 상세 설계 전 측량·지반조사·인허가 조건을 확인하세요.');
+  $id('risks').innerHTML = risks.map(r => `<li>${esc(r)}</li>`).join('');
+}
+
+function renderTags() {
+  if (!landInfo) { $id('tags').innerHTML = ''; return; }
+  const lc = landInfo.lc;
+  const t = [['지목', lc.lndcgrCodeNm], ['도로접면', lc.roadSideCodeNm], ['지형높이', lc.tpgrphHgCodeNm], ['지형형상', lc.tpgrphFrmCodeNm], ['기준연도', landInfo.year], ['토지이용상황', lc.ladUseSittnNm]];
+  $id('tags').innerHTML = t.map(x => `<div><span>${x[0]}</span>${esc(x[1] || '-')}</div>`).join('') +
+    `<div class="w"><span>용도지역·지구</span>${esc(landInfo.districts || '-')}</div>`;
+}
+
+/* ================== 3. 지번 검색 → 자동 채우기 ================== */
+async function handleSearch(q) {
+  msg('조회 중…');
+  const s = await safeJsonp("https://api.vworld.kr/req/search", { service: "search", request: "search", version: "2.0", size: 1, page: 1, type: "address", category: "parcel", format: "json", key: API_KEY, query: q });
+  const item = s.response && s.response.result && s.response.result.items && s.response.result.items[0];
+  if (!item) { msg('주소를 찾지 못했어요. 지번까지 정확히 입력해 주세요.'); return; }
+  const x = +item.point.x, y = +item.point.y, pnu = String(item.id);
+  addrLabel = String((item.address && item.address.parcel) || q);
+  move(x, y, 300);
+  slopeGradient = null; if ($id('slopeBox')) $id('slopeBox').innerHTML = '';
+
+  const year = new Date().getFullYear();
+  const lcReq = yr => safeJsonp("https://api.vworld.kr/ned/data/getLandCharacteristics", { pnu, stdrYear: yr, key: API_KEY, domain: location.origin, format: "json" });
+  const [parcel, lc1, use] = await Promise.all([
+    safeJsonp("https://api.vworld.kr/req/data", { key: API_KEY, service: "data", version: "2.0", request: "getfeature", format: "json", size: 1, page: 1, geometry: true, crs: "EPSG:4326", data: "LP_PA_CBND_BUBUN", attrfilter: "pnu:=:" + pnu }),
+    lcReq(year),
+    safeJsonp("https://api.vworld.kr/ned/data/getLandUseAttr", { pnu, key: API_KEY, domain: location.origin, numOfRows: 100, format: "json" })
+  ]);
+
+  // 필지 경계: 3D 지도 + 리포트 그림
+  try {
+    const ft = parcel.response.result.featureCollection.features[0];
+    let g = ft.geometry.coordinates; while (Array.isArray(g[0][0])) g = g[0];
+    drawParcelOnMap(g);
+    const lat0 = g[0][1] * Math.PI / 180;
+    poly = g.map(([lo, la]) => [(lo - g[0][0]) * 111320 * Math.cos(lat0), (la - g[0][1]) * 110540]);
+  } catch (e) { console.log("필지 경계 조회 실패", e); }
+
+  // 토지특성 (올해 값 없으면 전년도)
+  const keys = ["lndcgrCodeNm", "lndpclAr", "prposArea1Nm", "pblntfPclnd", "roadSideCodeNm", "tpgrphFrmCodeNm"];
+  let lcList = findObjectsByKeys(lc1, keys), usedYear = year;
+  if (!lcList.length) { lcList = findObjectsByKeys(await lcReq(year - 1), keys); usedYear = year - 1; }
+  const lc = latest(lcList);
+
+  const districts = allValues(use, "prposAreaDstrcCodeNm");
+  const conflicts = allValues(use, "cnflcAtNm");
+  landInfo = { lc, year: lcList.length ? usedYear : '-', districts: Array.from(new Set(districts)).join(', '), conflict: Array.from(new Set(conflicts)).join(', ') };
+
+  let filled = [];
+  const ar = parseFloat(String(lc.lndpclAr || '').replace(/[^0-9.]/g, ''));
+  if (ar) { $id('siteArea').value = ar; filled.push('대장면적'); }
+  const jg = parseFloat(String(lc.pblntfPclnd || '').replace(/[^0-9.]/g, ''));
+  if (jg) { $id('jiga').value = jg; filled.push('공시지가'); }
+  const zn = String(lc.prposArea1Nm || '') || districts.join(' ');
+  const zi = Z.findIndex(z => zn.indexOf(z[0]) >= 0) >= 0 ? Z.findIndex(z => zn.indexOf(z[0]) >= 0) : Z.findIndex(z => zn.indexOf(z[0].replace('지역', '')) >= 0);
+  if (zi >= 0) { $id('zone').value = zi; zoneDefaults(); filled.push('용도지역'); }
+  $id('land').value = '';
+
+  renderTags();
+  $id('srcline').textContent = '브이월드 조회 · PNU ' + pnu + (filled.length ? ' · 자동 입력: ' + filled.join(', ') : ' · 토지특성 응답이 비어 있어 값을 직접 입력해 주세요.') + ' · 조례 건폐율/용적률은 직접 확인 후 수정하세요.';
+  msg(filled.length ? '' : '필지는 찾았지만 토지특성 값을 받지 못했어요. 대지면적·용도지역·공시지가를 직접 입력해 주세요.');
+  calc();
+}
+
+/* ================== 4. 경사도 분석 (샘플 API 사용) ================== */
+if ($id('btnSlope')) $id('btnSlope').addEventListener('click', function () {
+  slopeAnalysis = slopeAnalysis || window.slopeAnalysis;
+  if (!slopeAnalysis) { msg('경사도 분석 모듈이 아직 준비되지 않았어요. 지도가 다 뜬 뒤 다시 눌러 주세요.'); return; }
+  msg('지도에서 분석할 지점을 클릭하세요.');
+  $id('slopeBox').innerHTML = '<div class="note">지점을 선택하면 결과가 여기에 표시돼요.</div>';
+  slopeAnalysis.spotmarkerS = "https://map.vworld.kr/js/dtkmap/tool3d/libapis/slope/spotmarkerS.png";
+  slopeAnalysis.getPoint(function () {
+    slopeAnalysis.analysisSlopeByPointStart($id('area').value, function () { msg(''); }, function () {});
+  });
+});
+if ($id('btnSlopeInit')) $id('btnSlopeInit').addEventListener('click', function () {
+  const t = window.slopeAnalysis || slopeAnalysis;
+  ["analysisSlopeByPointEnd", "clearSlopeAnalysis", "initSlopeAnalysis", "clear", "init"].forEach(m => { try { if (t && typeof t[m] === "function") t[m](); } catch (e) {} });
+  const tb = $id('slopeResultTable'); if (tb) tb.remove();
+  $id('slopeBox').innerHTML = ''; slopeGradient = null;
+  if (last) renderSite();
+});
+// 경사도 API가 만들어내는 결과표를 입지 분석 칸으로 옮기고 경사 값을 읽어 점수에 반영
+new MutationObserver(function () {
+  const table = $id('slopeResultTable'), box = $id('slopeBox');
+  if (table && box && !box.contains(table)) { box.innerHTML = ''; box.appendChild(table); }
+  const gEl = $id('selectGradient');
+  const v = gEl ? parseFloat(String(gEl.innerText).replace(/[^0-9.\-]/g, '')) : NaN;
+  if (Number.isFinite(v) && v !== slopeGradient) { slopeGradient = v; if (last) renderSite(); }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+/* ================== 5. 리포트 PDF ================== */
+function loadS(src) { return new Promise((r, j) => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = j; document.head.appendChild(s); }); }
+function parcelSvg() {
+  const xs = poly.map(q => q[0]), ys = poly.map(q => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+  const k = 220 / span, pts = poly.map(([x, y]) => `${(200 + (x - cx) * k).toFixed(1)},${(150 - (y - cy) * k).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 400 300" width="100%" style="background:#efe6da;border-radius:12px"><polygon points="${pts}" fill="#e8622c" fill-opacity=".45" stroke="#e8622c" stroke-width="3"/></svg>`;
+}
+$id('pdf').addEventListener('click', async function () {
+  const pm = $id('pdfmsg'); pm.textContent = '리포트 만드는 중…';
+  try {
+    if (!window.html2canvas) await loadS('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadS('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const { z, A, b, f, land } = last, cl = $id('client').value.trim(), d = new Date();
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-9999px;top:0;width:1000px;background:#fff;padding:28px;color:#1d1a16;font-family:Pretendard,sans-serif';
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #e8622c;padding-bottom:10px;margin-bottom:16px">
+        <div><div style="font-size:30px;font-weight:800">토지 개발 사전검토 리포트</div><div style="color:#6f675d">${esc(addrLabel)}${cl ? ' · ' + esc(cl) : ''}</div></div>
+        <div style="text-align:right;color:#6f675d;font-size:14px">${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}<br>${esc($id('author').value)}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:18px;margin-bottom:16px">${parcelSvg()}
+        <div style="font-size:15px">${[['용도지역', z[0]], ['대지면적', f1(A) + '㎡ (' + f1(A / PY) + '평)'], ['적용 건폐율 / 용적률', f0(b * 100) + '% / ' + f0(f * 100) + '%'], ['최대 연면적', f1(A * f) + '㎡'], ['토지 매입가', won(land)], ['입지 점수', $id('sTotal').textContent + ' (' + $id('sGrade').textContent + ')']].map(r => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e9e2d8"><span style="color:#6f675d">${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div></div>`;
+    document.querySelectorAll('.sec').forEach((s, i) => { if (i < 3) { const c = s.cloneNode(true); c.querySelectorAll('.slope').forEach(e => e.remove()); box.appendChild(c); } });
+    box.querySelectorAll('.plans').forEach(p => p.style.gridTemplateColumns = 'repeat(3,1fr)');
+    const foot = document.createElement('p'); foot.style.cssText = 'font-size:12px;color:#6f675d';
+    foot.textContent = '본 자료는 사전 검토용 추정치이며, 실제 건축 가능 규모와 수익은 지자체 도시계획조례, 지구단위계획, 높이 제한, 주차 기준, 시세에 따라 달라집니다. 가정(건축비/분양가, 만원/평): ' + [1, 2, 3].map(i => num('c' + i) + '/' + num('p' + i)).join(', ') + ', 기타 비용 ' + num('etc') + '%. 토지 정보 출처: 브이월드(국토교통부).';
+    box.appendChild(foot); document.body.appendChild(box);
+    const cv = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff', useCORS: true }); box.remove();
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), M = 8, iw = 194, ih = cv.height * iw / cv.width, ph = 281;
+    let y = 0; while (y < ih) { if (y) doc.addPage(); doc.addImage(cv, 'JPEG', M, M - y, iw, ih, undefined, 'FAST'); y += ph; }
+    doc.save('토지분석_' + (addrLabel.replace(/[^\w가-힣 -]/g, '').trim() || '리포트') + '.pdf');
+    pm.textContent = '저장했어요.';
+  } catch (e) { pm.textContent = 'PDF를 만들지 못했어요: ' + (e && e.message || e); }
+});
+
+/* ================== 6. 이벤트 ================== */
+$id('sform').addEventListener('submit', function (e) { e.preventDefault(); const q = $id('searchInput').value.trim(); if (q) handleSearch(q); });
+$id('zone').addEventListener('change', function () { zoneDefaults(); calc(); });
+document.querySelectorAll('.facts input, .ass input').forEach(i => i.addEventListener('input', calc));
+zoneDefaults(); calc();
+if (API_KEY.indexOf('여기에') === 0) msg('브이월드 인증키를 아직 넣지 않았어요. index.html 위쪽의 API_KEY에 본인 키를 넣어 주세요. 그 전까지는 직접 입력으로 분석할 수 있어요.');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>

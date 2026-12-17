@@ -1,0 +1,15 @@
+{
+  "name": "내 땅 분석하기",
+  "short_name": "내 땅 분석",
+  "description": "지번을 넣으면 규제 검토, 설계안 3종, 예상 개발수익, 입지 점수를 정리하는 토지 분석 앱",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#e8622c",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
