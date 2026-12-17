@@ -387,7 +387,7 @@ $id('zone').value = 3;
 
 let poly = [[0,0],[16,-3],[22,15],[3,20]];
 let addrLabel = '예시 필지';
-let landInfo = null, owner = null, luItems = [], slopeGradient = null, last = null, bld = null;
+let landInfo = null, owner = null, luItems = [], slopeGradient = null, last = null, bld = null, parcelGeo = null;
 
 function msg(t) { const m = $id('msg'); m.textContent = t; m.style.display = t ? 'block' : 'none'; }
 function zoneDefaults() { const z = Z[+$id('zone').value]; $id('bcrA').value = z[1]; $id('farA').value = z[3]; }
@@ -587,7 +587,13 @@ async function loadBuildings(pnu, x, y) {
       return;
     } catch (e) { bld.err = e.message; }
   }
-  const c = await safeJsonp('https://api.vworld.kr/req/data', { service: 'data', request: 'GetFeature', version: '2.0', data: 'LT_C_SPBD', key: API_KEY, domain: location.origin, format: 'json', size: 20, geometry: false, geomFilter: `POINT(${x} ${y})` });
+  let wkt = `POINT(${x} ${y})`;
+  if (parcelGeo && parcelGeo.length > 2) {
+    let g = parcelGeo; const step = Math.ceil(g.length / 60); g = g.filter((p, i) => i % step === 0);
+    if (g[0][0] !== g[g.length - 1][0] || g[0][1] !== g[g.length - 1][1]) g = g.concat([g[0]]);
+    wkt = 'POLYGON((' + g.map(p => (+p[0]).toFixed(7) + ' ' + (+p[1]).toFixed(7)).join(',') + '))';
+  }
+  const c = await safeJsonp('https://api.vworld.kr/req/data', { service: 'data', request: 'GetFeature', version: '2.0', data: 'LT_C_SPBD', key: API_KEY, domain: location.origin, format: 'json', size: 20, geometry: false, geomFilter: wkt });
   const f = (c.response && c.response.result && c.response.result.featureCollection && c.response.result.featureCollection.features) || [];
   bld.mode = 'basic'; bld.list = f.map(v => v.properties || {});
 }
@@ -645,7 +651,7 @@ async function handleSearch(q) {
   const x = +item.point.x, y = +item.point.y, pnu = String(item.id);
   addrLabel = String((item.address && item.address.parcel) || q);
   move(x, y, 300);
-  slopeGradient = null; if ($id('slopeBox')) $id('slopeBox').innerHTML = '';
+  slopeGradient = null; parcelGeo = null; if ($id('slopeBox')) $id('slopeBox').innerHTML = '';
   const year = new Date().getFullYear(), common = { pnu, key: API_KEY, domain: location.origin, format: "json" };
   const lcReq = yr => safeJsonp("https://api.vworld.kr/ned/data/getLandCharacteristics", Object.assign({ stdrYear: yr }, common));
   const [parcel, lc1, use, pos] = await Promise.all([
@@ -657,7 +663,7 @@ async function handleSearch(q) {
   try {
     const ft = parcel.response.result.featureCollection.features[0];
     let g = ft.geometry.coordinates; while (Array.isArray(g[0][0])) g = g[0];
-    drawParcelOnMap(g);
+    drawParcelOnMap(g); parcelGeo = g;
     const lat0 = g[0][1] * Math.PI / 180;
     poly = g.map(([lo, la]) => [(lo - g[0][0]) * 111320 * Math.cos(lat0), (la - g[0][1]) * 110540]);
   } catch (e) { console.log("필지 경계 조회 실패", e); }
