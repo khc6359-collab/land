@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>시책 계산기</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="시책 계산기">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#00915a"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f7f6,#07110c);--card:light-dark(#fff,#11211a);--ink:light-dark(#0b0b10,#eef7f2);--sub:light-dark(#5a655f,#a3b5ab);--line:light-dark(#e1e7e4,#263a30);--mist:light-dark(#e6f8ef,#143526);--green:light-dark(#00915a,#19c47c);--deep:light-dark(#00693d,#5fe3a8);--hero:light-dark(#00553a,#0d3a28);--on:light-dark(#fff,#04140c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Gothic A1','Apple SD Gothic Neo','Malgun Gothic',sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:520px;margin:auto;padding:0 16px 110px}
+h1,h2,h3,p{margin:0}h1{font-size:22px;font-weight:800}h2{font-size:19px;font-weight:800}h3{font-size:16px;font-weight:800;line-height:1.4}b{font-weight:800}
+.sm{font-size:14px;color:var(--sub)}.n{font-variant-numeric:tabular-nums;white-space:nowrap}[hidden]{display:none!important}
+button,input,select{font:inherit;font-size:16px;color:inherit;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 14px}
+button{cursor:pointer;font-weight:600;touch-action:manipulation}button:active{transform:scale(.98)}:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.hd{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:baseline}.card{background:var(--card);border-radius:20px;padding:20px;margin-top:12px}
+.big{width:100%;min-height:56px;border:0;border-radius:16px;background:var(--green);color:var(--on);font-size:18px;font-weight:800}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:6px;min-height:60px;margin:0 -16px;padding:6px 16px}.bar .sm{margin-left:auto}
+.ic{border:0;background:none;padding:0;width:44px;margin-left:-12px;display:grid;place-items:center}.ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dock{position:fixed;z-index:3;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line)}.dock>div{max-width:520px;margin:auto;display:flex;padding:8px 16px 10px;gap:8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+
+<style>
+.hero{background:var(--hero);color:#fff;border-radius:20px;padding:22px}.hero .sm{color:#c3e2d3}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.pay b{display:block;font-size:clamp(20px,5.8vw,28px);line-height:1.25;letter-spacing:-.02em}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.grid button{border:0;border-radius:20px;padding:18px 4px 14px;display:grid;justify-items:center;gap:3px;align-content:start;font-size:15px;line-height:1.3}
+.grid i{font-style:normal;font-weight:800;font-size:16px;width:54px;height:54px;border-radius:17px;display:grid;place-items:center;margin-bottom:6px}
+.grid small{font-size:13px;font-weight:400;color:var(--sub)}.grid small.on{color:var(--deep);font-weight:800}
+.c0{background:light-dark(#d8f3e4,#1d4a34);color:light-dark(#00623a,#a6f0cb)}.c1{background:light-dark(#dcebfb,#1c3a58);color:light-dark(#13508c,#b4d8fb)}.c2{background:light-dark(#ffecc7,#4d3a12);color:light-dark(#7a5000,#ffdf9c)}.c3{background:light-dark(#fbdfe7,#542636);color:light-dark(#97254b,#ffc2d3)}
+</style>
+<section id="vHome">
+  <div class="bar"><h1>시책 계산기</h1><span class="sm" id="mon"></span></div>
+  <div class="hero" id="sum"></div>
+  <button class="big" id="inst" hidden style="margin-top:12px">홈 화면에 앱으로 설치</button>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section id="vMine" hidden><div class="bar"><h1>내 계약</h1><button id="copy" style="margin-left:auto">표로 복사</button></div><div id="mine"></div><div class="card"><h3>백업과 옮기기</h3><p class="sm" style="margin:4px 0 12px">계약은 이 기기에만 저장됩니다. 휴대폰을 바꾸거나 PC로 옮길 때는 백업 파일을 저장해서 불러오세요.</p><div class="w"><button id="bk">백업 저장</button><button id="rs">백업 불러오기</button><input type="file" id="rf" accept=".json,application/json" hidden></div></div></section>
+
+<style>
+.cheer{border-top:1px solid #ffffff38;padding-top:16px;margin-top:16px;font-size:20px;font-weight:800;line-height:1.45}.cheer em{font-style:normal;color:#7af5bd}
+.seg{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;background:var(--line);border-radius:14px;padding:4px}.seg button{border:0;background:none;border-radius:11px;color:var(--sub)}.seg [aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:800}
+.st{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(50px,1fr);gap:5px;align-items:end;overflow-x:auto;margin-top:8px;text-align:center;font-size:14px;line-height:1.3}
+.st i{display:block;border-radius:7px 7px 0 0;background:var(--line);margin:4px 0}.st .on i{background:var(--green)}.st .nx i{background:var(--mist);border:2px dashed var(--green)}.st b{font-size:14px}.st .off{color:var(--sub)}.st .cur{color:var(--deep);font-weight:800}
+.lab{display:inline-block;font-size:13px;font-weight:800;line-height:1.3;color:var(--deep)}
+summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:600}summary::before{content:"+";width:20px;font-weight:800;color:var(--green)}details[open]>summary::before{content:"−"}details{margin-top:8px}
+.r,.cap{display:grid;grid-template-columns:minmax(0,1fr) 72px 72px;gap:4px;align-items:center}.cap{padding:14px 20px 0;font-size:14px;color:var(--sub)}
+.r{width:calc(100% + 20px);margin:0 -10px;text-align:left;border:0;background:none;border-radius:10px;padding:9px 10px;font-weight:400}.r:active{background:var(--mist)}.r span+span,.cap span+span{text-align:right}.r span+span{font-weight:800}.r .z{color:var(--sub);font-weight:400}
+.it{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:12px 0 0;margin-top:12px}.it button{flex:none}
+.pv{display:grid;gap:12px}.pv label{display:grid;gap:4px;font-size:15px}.pv input{width:100%}
+</style>
+<section id="vCo" hidden>
+  <div class="bar"><button class="ic" data-back aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1 id="coT"></h1><span class="sm" id="coN"></span></div>
+  <div class="hero" id="hero" aria-live="polite"></div>
+  <div class="seg" id="seg"><button data-seg="now">현재 구간</button><button data-seg="table">시책표</button></div>
+  <div id="sNow"><div id="tiers"></div><details id="pvd" class="card"><summary>11월 실적 입력 (연속가동용)</summary><div class="pv" id="pv"></div></details><div id="coMine"></div></div>
+  <div id="sTable"><div class="cap"><span>상품을 누르면 바로 계산</span><span>익월</span><span>13차월</span></div><div id="tbl"></div>
+    <details class="card"><summary>계산 기준과 유의사항</summary><ul id="notes" style="margin:0;padding-left:20px;font-size:15px"></ul></details></div>
+</section>
+
+<style>
+#f{display:grid;gap:20px;padding-top:8px}#f label{display:grid;gap:2px;font-size:15px;font-weight:600;color:var(--sub)}#f label>input:not([type=checkbox]),#f select{width:100%;border:0;border-bottom:2px solid var(--line);border-radius:0;background:none;padding:8px 0;color:var(--ink);font-size:18px;min-height:52px;font-weight:600}
+#f select option{background:var(--card);color:var(--ink)}#f label>input:focus,#f select:focus{outline:0;border-color:var(--green)}
+.w{display:flex;flex-wrap:wrap;gap:8px}.w button{flex:1 1 auto}#rows [aria-pressed=true]{border:2px solid var(--green);color:var(--deep);background:var(--mist);font-weight:800}
+.won{display:flex;align-items:baseline;gap:8px;color:var(--ink);font-size:22px}#f .won input{font-size:32px;font-weight:800;text-align:right;flex:1;width:0;border:0;border-bottom:2px solid var(--line);border-radius:0;background:none;min-height:60px}#f .won input:focus{outline:0;border-color:var(--green)}
+#f .ck{display:flex;gap:10px;align-items:center;min-height:46px;font-weight:400;color:var(--ink);font-size:16px}.ck input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--green)}
+#pvw{background:var(--hero);color:#fff;border-radius:18px;padding:18px 20px}#pvw .sm{color:#c3e2d3}#pvw .pay{margin:0 0 8px;gap:8px}#pvw .pay b{font-size:clamp(19px,5.4vw,25px)}
+</style>
+<section id="vAdd" hidden>
+  <div class="bar"><button class="ic" data-back aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1 id="dT"></h1><button class="ic" id="re" aria-label="금액 지우기" style="margin:0 -10px 0 auto"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg></button></div>
+  <form id="f">
+    <label>상품<select id="prod"></select></label><div class="w" id="rows" role="group" aria-label="납기·유형"></div>
+    <div><label for="amt" id="amtL"></label><div class="won"><input id="amt" inputmode="numeric" autocomplete="off" placeholder="0"><span>원</span></div></div><div class="w" id="plus"></div>
+    <div id="pvw" aria-live="polite"></div>
+    <button class="big">저장하고 구간 올리기</button>
+    <label>계약일<input type="date" id="date" required></label><div id="cks"></div>
+    <label>메모 (선택)<input id="memo" autocomplete="off" placeholder="고객명 대신 알아볼 표시"></label>
+    <button type="button" id="del">이 계약 삭제</button>
+  </form>
+</section>
+<p class="sm" style="margin-top:22px;text-align:center"><span id="where">저장소를 확인하는 중</span> <span id="msg" role="status"></span></p>
+</main>
+<style>#tabs button{flex:1;border:0;background:none;color:var(--sub);display:grid;justify-items:center;gap:1px;font-size:13px;padding:4px}#tabs svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}#tabs [aria-current=page]{color:var(--deep);font-weight:800}#un{position:fixed;z-index:4;left:16px;right:16px;bottom:88px;max-width:488px;margin:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 18px;display:flex;align-items:center;justify-content:space-between}#un button{background:none;border:0;font-weight:800;color:inherit;text-decoration:underline}</style>
+<div id="un" hidden><span>계약을 지웠어요</span><button id="undo">되돌리기</button></div>
+<nav class="dock" id="tabs"><div><button data-go="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>홈</button><button data-go="mine"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>내 계약</button></div></nav>
+<div class="dock" id="cta"><div><button class="big" id="add">계약 넣기</button></div></div>
+
+<script>
+// 2026년 12월 시책표 (한화라이프랩 설계사분). 다음 달은 같은 모양으로 새 파일을 만들어 추가한다.
+// 납기 행: [이름, 익월%, 13회차%, {f:보험료 인정비율, tf:구간 합산에만 쓰는 인정비율, t:0 구간 제외, band:건당 보험료별 율, by:날짜별 익월율, lump:일시납}]
+// 구간: S('만원 기준:지급 만원'), d:[시작일,마감일]
+{
+const M = 10000;
+const S = s => s.split(',').map(x => x.split(':').map(v => Math.round(v * M)));
+const P = (names, rows, o = {}) => names.split('|').map(n => ({ n, rows: rows.map(([l, a, b, x]) => ({ l, a, b, ...x })), ...o }));
+const lv = (v, arr) => arr.filter(x => v >= x * M).length; // 달성한 단계 수
+const cos = [];
+const C = o => cos.push({ prev: [], tiers: [], opts: {}, notes: [], ...o, prods: o.prods.flat() });
+
+C({ id: 'hanwha', name: '한화생명', when: ['2027년 1월', '13회차 유지 확인 후'],
+  prods: [
+    P('시그니처H 통합|실속가득 H통합', [['10년납 우대플랜', 350, 900], ['10년납', 350, 700], ['15·20·30년납 우대플랜', 400, 1100], ['15·20·30년납', 400, 800]], { self: 1 }),
+    P('치매담은 간병플러스', [['10년납', 380, 220], ['15년납', 280, 220], ['20년납', 220, 680]]),
+    P('시그니처 암', [['납기무관', 280, 620]]),
+    P('H건강플러스', [['10년납', 280, 520], ['15·20년납', 180, 620]]),
+    P('H치매간병', [['납기무관', 280, 520]]),
+    P('실속가득 H치매', [['납기무관', 280, 520]], { self: 1 }),
+    P('튼튼이 치아', [['5년납', 300, 450], ['10년납', 250, 450]]),
+    P('영사모 든든건강플러스', [['납기무관', 280, 520]]),
+    P('필요할때쓰는 종신', [['10년납', 350, 300], ['12년납', 350, 500], ['간편 10년납', 350, 250], ['간편 12년납', 350, 450]], { self: 1 }),
+    P('건강더한종신', [['7년납', 550, 0], ['10년납', 500, 150], ['간편 7년납', 500, 0], ['간편 10년납', 500, 100]], { self: 1 }),
+    P('하나로 H종신', [['10년납', 400, 50], ['15·20년납', 400, 180], ['간편 10년납', 300, 0], ['간편 15·20년납', 300, 180]]),
+    P('밸류플러스 2.0', [['5년납', 400, 0], ['7·10년납', 450, 50]]),
+    P('(간편) 밸류플러스', [['5·7년납', 400, 0], ['10년납', 450, 0]]),
+    P('H종신', [['5·7년납', 0, 0, { band: [[100 * M, 430], [0, 280]] }]]),
+    P('(간편) H종신', [['5·7년납', 0, 0, { band: [[100 * M, 380], [0, 230]] }]]),
+    P('상속H종신', [['15년납 이하', 180, 0], ['20년납', 230, 100]]),
+    P('경영인 H정기', [['전기납', 300, 150]]) ],
+  notes: ['단독 실손의료비, 간편 실손, 곰두리보장보험은 시책 제외', '13회차분은 25회차까지 미유지 시 회차별로 환수', 'H종신은 월 보험료 100만원을 기준으로 지급률이 갈려 자동 적용'] });
+
+C({ id: 'samsung', name: '삼성생명', when: ['2027년 1월', '15차월 (2028년 1~2월)'],
+  prev: [['n2', '11/16~30 건강상해 실적']],
+  opts: { main: '주력 담보 1개 이상 부가' },
+  tiers: [
+    { id: 'h', n: '건강상해 구간 (12/1~13)', d: [1, 13], steps: [[1, 10 * M], ...S('5:25,10:50,20:100,30:150,50:250,100:500')] },
+    { id: 'h', n: '건강상해 구간 (12/14~31)', d: [14, 31], steps: [[1, 5 * M], ...S('5:10,10:20,20:40,30:60,50:100,100:200')] },
+    { id: 'h', opt: 'main', n: '주력 담보 구간 (12/1~13)', d: [1, 13], steps: [[1, 10 * M], ...S('5:25,10:50,20:100,30:150,50:250')] },
+    { id: 'h', opt: 'main', n: '주력 담보 구간 (12/14~31)', d: [14, 31], steps: [[1, 5 * M], ...S('5:15,10:30,20:60,30:90,50:150')] },
+    { id: 'h', n: '11~12월 연속가동', d: [1, 13], cond: '11/16~30 실적이 있어야 적용', steps: x => {
+      const p = x.prev.n2 || 0; if (!p) return []; const i = lv(p, [10, 20, 30, 50]);
+      return [[5 * M, [5, 50, 100, 140, 220][i] * M], [10 * M, [10, 100, 150, 200, 300][i] * M]]; } } ],
+  prods: [
+    P('The라이트(간편)건강|The간편한다모은건강|1540청춘대표건강|4180인생대표건강|가족대표건강', [['10년납 초과', 500, 50], ['10년납 이하', 250, 0, { tf: .5 }]], { t: ['h'], o: ['main'] }),
+    P('(간편)더블보장', [['납기무관', 250, 400]]),
+    P('플러스원건강', [['20년납 이상', 400, 550], ['20년납 미만', 400, 350]]),
+    P('시니어대표건강', [['납기무관', 350, 400]]),
+    P('치아보험|The(더)Dream 건강', [['납기무관', 100, 0]]),
+    P('골든종신', [['납기무관', 100, 0]]), P('밸런스 종신', [['납기무관', 280, 0]]),
+    P('(간편)더착한종신|VVIP종신', [['15년납 이상', 330, 150], ['15년납 미만', 450, 0]]),
+    P('올백종신', [['납기무관', 330, 150]]),
+    P('더행복종신|간편더사랑종신', [['5년납', 0, 0, { by: [[13, 450], [31, 250]] }], ['7년납 이상', 0, 0, { by: [[13, 400], [31, 250]] }]]),
+    P('암치료플러스종신', [['10년납 이상', 300, 500]]),
+    P('단체/기업재해보장보험|삼성정기', [['10년납 이상', 200, 0], ['10년납 미만', 70, 0]]),
+    P('(간편)CEO보장정기 저해약환급금형', [['전기납', 100, 0]]),
+    P('더한결같은행복 연금보험(연금강화형)', [['일시납', 4.5, 0, { lump: 1 }]]) ],
+  notes: ['구간은 입금일 기준이며 1~13일과 14~31일을 따로 합산', '건강상해 10년납 이하는 구간 합산 때 보험료의 50%만 인정', '유해지형, 실손, 곰두리, 올바른성장, 태아형, 할증보험료는 제외', '분급형 수수료 제도 적용 대리점은 프로모션 제외', '한결같은행복 연금은 기존 계약 해지 후 대체 시 시책비 부지급·환수 규정이 따로 있음'] });
+
+const sh = 'S';
+C({ id: 'shinhan', name: '신한라이프', when: ['2027년 1월', '정률 14회차 (2028년 1월), 구간 15회차 (2028년 2월)'],
+  prev: [['w4', '11/23~30 건강 실적'], ['n2', '11/16~30 건강 실적']],
+  tiers: [
+    { id: 'h', n: '1주차 구간 (12/1~6)', d: [1, 6], steps: S('7:70,15:150,25:250,40:480,60:720') },
+    { id: 'h', n: '2주차 구간 (12/7~13)', d: [7, 13], steps: x => x.sum(1, 6) >= 7 * M ? S('7:70,15:150,25:250,40:480,60:720') : S('7:56,15:120,25:200,40:400,60:600') },
+    { id: 'h', n: '3주차 구간 (12/14~20)', d: [14, 20], steps: x => x.sum(1, 6) >= 7 * M || x.sum(7, 13) >= 7 * M ? S('7:70,15:150,25:250,40:480,60:720') : S('7:56,15:120,25:200,40:400,60:600') },
+    { id: 'h', n: '4주차 구간 (12/21~31)', d: [21, 31], steps: S('7:42,15:90,25:150,40:320,60:480') },
+    { id: 'h', n: '11~12월 집중 연속가동', d: [1, 6], cond: '11/23~30 실적 7만원 이상일 때 적용', steps: x => { const i = lv(x.prev.w4 || 0, [7, 15, 25]); return i ? [[5 * M, [24, 40, 60][i - 1] * M]] : []; } },
+    { id: 'h', n: '11~12월 연속가동', d: [1, 13], cond: '11/16~30 실적 7만원 이상일 때 적용', steps: x => { const i = lv(x.prev.n2 || 0, [7, 15, 25]); return i ? [[7 * M, [42, 66, 96][i - 1] * M]] : []; } },
+    { id: 'h', n: '12월 연말 프로모션 (12/14~31)', d: [14, 31], cond: '12/1~13 실적 7만원 이상일 때 적용', steps: x => x.sum(1, 13) >= 7 * M ? S('7:42,15:88,25:128,40:235,60:335') : [] } ],
+  prods: [
+    P('통합건강ONE|라이트ONE고당지알파', [['10년납 초과', 200, 150], ['10년납 이하 비갱신형', 200, 150, { f: .5 }]], { t: ['h'] }),
+    P('통합건강ONE(갱신형)|슈퍼ONE|라이트ONE|케어받는암', [['전 납기', 200, 150]], { t: ['h'] }),
+    P('모아더드림종신', [['5년납', 450, 0], ['7년납', 450, 0]]),
+    P('모아더드림종신 Plus', [['5년납', 450, 100], ['7년납', 350, 200], ['10년납', 350, 200]]),
+    P('신한리필종신|신한3케어리워드종신', [['전 납기', 450, 50]], { self: 1 }),
+    P('위너스정기보험', [['전 납기', 100, 200]]),
+    P('ONE더드림변액연금 기본형', [['5·7년납', 50, 50], ['10년납 이상', 50, 50], ['일시납', 1.7, 0, { lump: 1 }]], { self: 1 }),
+    P('ONE더드림변액연금 연금강화형', [['5년납', 100, 100], ['7년납·10년납 이상', 100, 100], ['일시납', 1.7, 0, { lump: 1 }]], { self: 1 }),
+    P('ONE더라이프연금보험', [['5·7년납', 200, 100], ['10년납 이상', 200, 100]]),
+    P('든든한실속(상속)종신|The든든한종신', [['전 납기', 350, 100]]),
+    P('신한통합종신보험ONE', [['전 납기', 50, 0]]),
+    P('주니어큐브종합건강상해보험', [['전 납기', 200, 0]]) ],
+  notes: ['든든한실속(상속)종신, The든든한종신은 특약 보험료를 50%만 인정하므로 그만큼 줄여서 입력', '통합건강ONE, 라이트ONE고당지알파의 50% 인정은 특약별로 적용되므로 섞여 있으면 결과가 달라짐', '멤버십 여행포인트(3개월 연속 달성, 30만~150만 포인트)는 현금이 아니라 계산에서 제외', '실손보험, 방카상품 제외'] });
+
+C({ id: 'kyobo', name: '교보생명', when: ['2027년 1월', '13회차 납입 익월 (2028년 1월)'],
+  prods: [
+    P('(간편)모두지킴종신', [['7~12년납', 300, 400], ['15년납 이상', 300, 300]]),
+    P('(간편)3밸런스보장보험PLUS', [['7~15년납', 250, 450], ['20년납', 250, 400]]),
+    P('(간편)다시채움건강종신', [['10년납 이상', 250, 300], ['10년납 미만', 125, 0]]),
+    P('(간편)실속건강종신(저해지)', [['10년납 이상', 150, 150], ['10년납 미만', 75, 0]]),
+    P('(간편)가치더함종신', [['20년납', 300, 0], ['15년납', 250, 0]]),
+    P('(간편)경영인정기보험', [['90세 만기', 270, 230]]),
+    P('(간편)밸런스건강보험', [['10년납 이상', 250, 50]]) ],
+  notes: ['밸런스건강보험을 뺀 모든 상품은 주계약 보험료만 인정하므로 주계약 보험료를 입력', '3밸런스보장보험PLUS 5년납은 제외'] });
+
+const dy = '우리WON하는';
+C({ id: 'dongyang', name: '동양생명', when: ['2027년 1월', '15차월 (2028년 2월)'],
+  tiers: [
+    { id: 'h', n: '주간마감 구간 (12/1~18)', d: [1, 18], steps: S('10:80,20:160,30:240,50:400,70:560') },
+    { id: 'h', n: '주간마감 구간 (12/19~31)', d: [19, 31], steps: S('10:80,20:160,30:240,50:400,70:560') },
+    { id: 'h', n: '월마감 구간 (12/1~31)', d: [1, 31], steps: S('25:175,30:360,50:600,70:840,100:1200') } ],
+  prods: [
+    P('건강플러스종신', [['전 납기', 500, 550]], { self: 1 }),
+    P('알뜰플러스종신|간편알뜰플러스종신', [['5년납', 500, 50], ['7년납', 500, 100], ['10년납', 180, 0]]),
+    P('쑥쑥어린이보장보험', [['저/무해지형', 500, 0], ['표준형', 500, 0, { t: 0 }]], { t: ['h'] }),
+    P('치매간병보험', [['저/무해지형', 400, 0], ['표준형', 200, 0, { t: 0 }]], { t: ['h'] }),
+    P('보장보험|간편한보장보험|건강한보장보험|보장보험(갱신형)|간편한보장보험(갱신형)|암보험', [['무해지형', 400, 0], ['표준형', 400, 0, { t: 0 }]], { t: ['h'] }),
+    P('꿈나무우리아이보험', [['무해지형', 400, 800], ['그 외', 400, 0]]),
+    P('안심상속보험', [['전 납기', 400, 500]]),
+    P('유니버셜종신', [['10년납 제외', 50, 100], ['10년납', 50, 0]]),
+    P('VIP플러스정기보험', [['전 납기', 50, 0]]) ],
+  notes: ['주간마감과 월마감 구간은 함께 지급', '5년납 미만과 일시납은 제외', '알뜰플러스종신은 주계약 보험료만 인정하므로 주계약 보험료를 입력', '쑥쑥어린이 태아형은 시책 없음'] });
+
+C({ id: 'kb', name: 'KB라이프', when: ['2027년 1월', '비례 2028년 1월, 구간 2028년 2월'],
+  opts: { str: '전략담보 특약이 보험료의 30% 이상 또는 3만원 이상' },
+  tiers: [
+    { id: 'h', n: '건강보험 구간', d: [1, 31], steps: S('5:25,10:180,20:360,30:540,40:680,50:800,100:1200') },
+    { id: 'r', n: '갱신형 추가 구간', d: [1, 31], steps: S('5:20,10:40,20:80,30:120') } ],
+  prods: [
+    P('딱좋은 요즘 건강보험(갱신형)', [['무해지', 350, 200]], { t: ['h', 'r'], o: ['str'], k: 1 }),
+    P('딱좋은 요즘 건강보험|딱좋은 플러스 건강보험|딱좋은 초경증 건강보험|골든라이프 딱좋은 간병보험|딱좋은 0540 건강보험', [['무해지', 350, 200]], { t: ['h'], o: ['str'], k: 1 }),
+    P('넥스트 레벨업 연금(보증형)|트리플 레벨업 연금(보증형)', [['전 납기', 350, 0]]),
+    P('100세든든 연금보험', [['5·7년납', 200, 0], ['10년납 이상', 700, 0]]),
+    P('약속플러스 종신', [['전 납기', 300, 0]]),
+    P('리턴 종신', [['5·7년납', 200, 120], ['10년납 이상', 200, 220]]),
+    P('경영인정기보험 III', [['전 납기', 100, 300]]),
+    P('KB라이프 역모기지 종신', [['저해지 10년납 이상', 100, 90], ['무해지 10년납 이상', 100, 200]]),
+    P('더블업 역모기지 종신', [['무해지 10년납 이상', 100, 200]]),
+    P('달러평생보장 종신|무배당 종신', [['전 납기', 100, 50]]),
+    P('KB라이프 파트너 종신(Trust 포함)|역모기지 체증종신', [['전 납기', 100, 150]]),
+    P('VIP변액연금|평생소득 변액연금', [['일시납', 1, 0, { lump: 1 }]]),
+    P('역모기지 일시납종신', [['일시납', .5, 0, { lump: 1 }]]),
+    P('정기보험|소득보장보험', [['전 납기', 50, 0]]) ],
+  extra: (c, base, p) => { if (!p.k || !c.o?.str) return []; const i = lv(base, [5, 10, 20, 30]); return i ? [['전략담보 추가', [2, 5, 10, 15][i - 1] * M]] : []; },
+  notes: ['고액할인 계약은 할인 후 보험료 기준', '당월 심사마감 뒤 성립된 계약은 다음 달에 지급'] });
+
+C({ id: 'kdb', name: 'KDB생명', when: ['2027년 1월', '13회차 유지 확인 후'],
+  opts: { ten: '특약 10개 이상 부가' },
+  tiers: [{ id: 'h', kind: 'count', min: 3 * M, n: '건강보험 다건 시상', d: [1, 31], steps: [[2, 100], [3, 150], [5, 200]] }],
+  prods: [
+    P('라이프핏건강보험', [['10년납 이상', 300, 800], ['10년납 미만', 300, 800, { f: .5 }], ['표준형', 300, 800, { f: .5, t: 0 }]], { t: ['h'], o: ['ten'] }),
+    P('암만생각해도KDB암보험2.0', [['10년납 이상', 300, 800], ['10년납 미만', 300, 800, { f: .5 }], ['표준형', 300, 800, { f: .5, t: 0 }]], { t: ['h'] }),
+    P('더!행복플러스종신', [['10·20년납', 400, 700]]),
+    P('서포트100건강종신', [['일반형 10·15년납', 200, 300], ['일반형 20년납', 300, 400], ['간편심사형 10·15년납', 200, 200], ['간편심사형 20년납', 300, 300]]),
+    P('더블찬스종신Ⅱ', [['5·7·10년납', 150, 0]]),
+    P('더!행복드림 변액연금|더!행복플러스 UP연금', [['10년납 이상', 300, 0, { early: 1 }], ['5·7년납', 150, 0]]) ],
+  extra: (c, base, p, v, day) => { const r = [];
+    if (v.early && day <= 18) r.push(['조기가동 추가', Math.floor(base * (day <= 5 ? .7 : day <= 12 ? .5 : .3) + 1e-6)]);
+    if (p.o && c.o?.ten) r.push(['특약 10개 보너스', base * 3]); return r; },
+  notes: ['표준형 건강보험과 10년납 미만은 지급액의 50%', '다건 시상은 3만원 이상 계약만 세며, 상품·계약자·피보험자가 모두 같으면 1건으로 봄', '다건 시상은 대상 계약 보험료 합계에 지급률을 곱하는 것으로 계산'] });
+
+C({ id: 'lina', name: '라이나생명', when: ['2027년 1월', '15회차 (2028년 2월)'], prev: [['n', '11월 새로담는·브레인케어 실적']],
+  opts: { core: '핵심담보 합산보험료 10만원 이상' },
+  tiers: [
+    { id: 'h', n: '새로담는·브레인케어 구간', d: [1, 31], steps: S('5:50,10:160,20:340,30:540') },
+    { id: 'h', n: '11~12월 연속가동', d: [1, 31], cond: '11월 실적 5만원 이상일 때 적용', steps: x => (x.prev.n || 0) >= 5 * M ? S('5:10,10:20,20:60,30:90') : [] },
+    { id: 'd', n: '치아·치매·암 구간', d: [1, 31], steps: S('5:15,10:40,20:100,30:180') } ],
+  prods: [
+    P('새로담는건강보험|새로담는건강보험(간편)|새로담는건강보험플러스', [['기본형 외', 300, 0], ['기본형', 300, 0, { t: 0 }]], { t: ['h'], o: ['core'], cap: 30 * M, k: 'new' }),
+    P('브레인케어건강보험|브레인케어건강보험(간편)', [['기본형 외', 300, 0], ['기본형', 300, 0, { t: 0 }]], { t: ['h'], cap: 30 * M, k: 'brain' }),
+    P('치아보험', [['5년납 외', 300, 0], ['5년납', 300, 0, { t: 0 }]], { t: ['d'], cap: 30 * M }),
+    P('치매보험', [['기본형 외', 300, 0], ['기본형', 300, 0, { t: 0 }]], { t: ['d'], cap: 30 * M }),
+    P('암보험', [['전 납기', 300, 0]], { t: ['d'], cap: 30 * M }),
+    P('THE건강종신|THE간편종신|THE착한간편종신', [['기본형 외', 250, 100]]),
+    P('THE채우는종신', [['7년납', 350, 150], ['10년납 일반심사', 300, 750], ['10년납 간편심사', 300, 150]]) ],
+  extra: (c, base, p, v) => v.t === 0 ? [] : (p.k === 'new' && c.o?.core) || (p.k === 'brain' && c.amt >= 10 * M) ? [['핵심담보(건당) 최대 400%', base * 4]] : [],
+  notes: ['종신을 뺀 상품은 건당 보험료 30만원까지만 실적 인정', '핵심담보 시상은 공문에 최대 400%로만 적혀 있어 상한으로 계산', 'THE건강/간편/착한간편종신의 기본형은 제외'] });
+
+C({ id: 'heungkuk', name: '흥국생명', when: ['2027년 1월', '13회차 유지 확인 후'], prev: [['w4', '11/23~30 건강 실적'], ['n', '11월 전체 건강 실적']],
+  tiers: [
+    { id: 's', n: '전략 6종 특별 시상', d: [1, 31], steps: S('10:20,20:40,30:60,50:100,70:140,100:200') },
+    { id: 'h', n: '1~2주차 가동 (12/1~13)', d: [1, 13], steps: S('10:50,20:100,30:150,50:300,70:420,100:700') },
+    { id: 'h', n: '11~12월 연속가동', d: [1, 6], cond: '11/23~30 실적 10만원 이상일 때 적용', steps: x => S('10:40,20:80,30:120,50:300,70:420,100:600').slice(0, lv(x.prev.w4 || 0, [10, 20, 30, 50, 70, 100])) },
+    { id: 'h', n: '핑크멤버스', d: [1, 31], cond: '11월 실적 10만원 이상일 때 적용', steps: x => (x.prev.n || 0) >= 10 * M ? S('10:50,20:100,30:150,50:250,70:350,100:500') : [] },
+    { id: 'g', kind: 'gold', n: '골드바 시상', d: [1, 31], steps: [[15 * M, .5], [30 * M, 1], [45 * M, 1.5], [60 * M, 2], [75 * M, 2.5]] } ],
+  prods: [
+    P('오튼튼|3.10.5.5|3.10.5|3.8.5.5|3.6.5.1|치매담은Plus', [['표준형 외', 300, 100], ['표준형', 300, 100, { f: .5 }]], { t: ['h', 's'], cap: 30 * M, wk: 1 }),
+    P('그 외 건강보험', [['표준형 외', 300, 100], ['표준형', 300, 100, { f: .5 }]], { t: ['h'], cap: 30 * M, wk: 1 }),
+    P('트리플더블업 종신', [['20년납 이상', 350, 700], ['20년납 미만', 350, 700, { f: .5 }]], { t: ['g'] }),
+    P('리턴100 종신', [['20년납 이상', 350, 200], ['20년납 미만', 350, 200, { f: .5 }]]),
+    P('플렉스리턴100 종신', [['20년납 이상', 350, 500], ['20년납 미만', 350, 500, { f: .5 }]]) ],
+  warn: (c, p, day) => p.wk && day > 13 ? '받은 공문은 1~2주차용이라 12/14 이후 건강보험 지급률(300%+100%)은 확인이 필요해요.' : '',
+  notes: ['건강보험은 건당 30만원까지만 인정, 표준형은 50% 인정', '종신은 20년납 미만이면 보험료의 50%만 인정, 트리플더블업 표준형은 제외', '골드바는 금 1돈이 90만원을 넘으면 1돈당 90만원 현금으로 지급', '할인 후 보험료 기준'] });
+
+C({ id: 'hana', name: '하나생명', when: ['2027년 1월', '15회차 (2028년 2월)'], prev: [['n', '11월 전체 건강 실적'], ['rel', '11월 릴레이 인정 실적']],
+  opts: { rel: '릴레이 인정 (암업셀링·혈전용해 플랜 또는 정기특약 2천만원 이상)' },
+  tiers: [
+    { id: 'h', n: '건강보험 판매활성화 구간', d: [1, 31], steps: S('10:120,20:240,30:360,50:600,70:840') },
+    { id: 'h', n: '건강보험 연속가동', d: [1, 31], cond: '11월 가동 실적이 있어야 적용', steps: x => { const p = x.prev.n || 0; return !p ? [] : p >= 5 * M ? S('10:40,20:80,30:120,50:200,70:280') : S('10:10,20:20,30:30,50:50,70:70'); } },
+    { id: 'h', opt: 'rel', n: '11~12월 릴레이 챌린지', d: [1, 31], steps: x => { const p = x.prev.rel || 0;
+      return [[10, 25, 100], [20, 50, 200], [30, 75, 300], [50, 125, 500], [70, 175, 700], [100, 250, 1000]].map(([l, s, m]) => [Math.min(p >= l * M ? l * M : Infinity, Math.max(s * M - p, 1)), m * M]); } } ],
+  prods: [
+    P('하나로라이트3.10.5간편건강보험|하나로누리는건강보험', [['10년납 초과 또는 갱신형', 500, 0], ['10년납 이하 비갱신형', 500, 0, { f: .5 }], ['표준형', 500, 0, { f: .5 }]], { t: ['h'], o: ['rel'] }),
+    P('하나로THE연결된종신', [['5·7·10년납', 420, 170], ['15년납', 200, 150], ['20년납', 150, 150]]),
+    P('하나플러스건강종신 일반심사형', [['10·20년납', 500, 250]]), P('하나플러스건강종신 간편심사형', [['10·20년납', 500, 50]]) ],
+  notes: ['건강보험 10년납 이하 비갱신형과 표준형은 모든 시책에서 보험료의 50%만 인정', '연속가동은 11월 5만원 이상 가동이면 높은 표, 5만원 미만 가동이면 낮은 표 적용'] });
+
+C({ id: 'abl', name: 'ABL생명', when: ['2027년 1월', '13회차 입금 익월 (2028년 1월)'],
+  prods: [
+    P('우리WON더채움종신', [['10년납', 300, 650], ['20년납', 250, 600]]),
+    P('우리WON스테이블종신', [['7년납', 250, 300], ['10년납 이상', 250, 600]]),
+    P('우리WON더드림종신', [['5년납', 340, 310], ['7년납', 350, 400], ['10년납', 150, 0], ['15년납 이상', 100, 0]]),
+    P('우리WON더블종신', [['7년납', 200, 0], ['10년납', 150, 0], ['15년납 이상', 100, 0]]),
+    P('우리WON상속종신|우리WON상속종신 Trust', [['전 납기', 150, 200]]),
+    P('우리WON(3.10.5)간편건강보험|우리WON건강N더보장종합보험|우리WON톡톡튀는여성건강보험|우리WON케어간병보험|우리WON더담은암보험', [['10년납 이상', 200, 300]]) ],
+  notes: ['건강보험은 전단에 최대 900%로 인쇄돼 있지만 지급률은 익월 200% + 13차월 300%라서 500%로 계산', '종신은 해약환급금 일부지급형, 상속종신과 건강보험은 미지급형 기준', '유연성 계약은 시책 제외'] });
+
+C({ id: 'metlife', name: '메트라이프', when: ['2027년 1월', '15차월 (2028년 2월)'],
+  prods: [
+    P('백만인을 위한 달러종신 Plus', [['5년납', 250, 0], ['7년납', 350, 0], ['10년납', 350, 0], ['15·20년납', 150, 0]]),
+    P('백만인을 위한 종신 Plus', [['5년납', 250, 0], ['7년납', 300, 0], ['10년납', 300, 0], ['15·20년납', 200, 0]]),
+    P('The Classic 달러경영인정기(저해약환급금형)', [['전 납기', 50, 350]]), P('The Classic 경영인정기(저해약환급금형)', [['전 납기', 50, 100]]),
+    P('모두의 종신|변액유니버셜 모두의 상속 종신|변액유니버셜 오늘의 종신 Plus|변액유니버셜 VIP 종신 Plus', [['전 납기', 50, 0]]),
+    P('모두의달러종신', [['전 납기', 250, 0]]), P('3년내고만족하는달러종신', [['전 납기', 300, 100]]), P('360 암보험', [['전 납기', 50, 0]]),
+    P('간편가입 360 종합보장(갱신형)', [['전 납기', 150, 0]]), P('간편가입 360 종합보장(무해약환급금형)', [['전 납기', 0, 350]]),
+    P('오로지 연금을 위한 달러연금(보증비용부과형)', [['전 납기', 300, 0]]), P('변액리치정기보험', [['전 납기', 200, 200]]),
+    P('변액연금보험동행 Plus', [['월납 (시책 없음)', 0, 0]]) ],
+  notes: ['유해약환급금형, 납입면제특약 보험료는 평가에서 빠지므로 빼고 입력', '초회보험료 가상계좌 납입, 비월납, 일시납은 제외', '설계사끼리 서로 맺은 상호계약도 제외'] });
+
+(globalThis.RATES ??= {})['2026-12'] = { label: '2026년 12월', cos };
+}
+</script>
+<script>
+// 계산 엔진. calc(계약들, 11월 실적, 회사)는 같은 회사·같은 달 계약을 받아 비례 시책과 구간 시책을 돌려준다.
+const fl = x => Math.floor(x + 1e-6);
+const coOf = (ym, id) => RATES[ym]?.cos.find(c => c.id === id);
+const find = c => { const co = coOf(c.date.slice(0, 7), c.co), p = co?.prods.find(x => x.n === c.prod), v = p?.rows.find(x => x.l === c.row) || null; return v ? { co, p, v, day: +c.date.slice(8) } : null; };
+function one(c) { // 계약 한 건의 비례 시책
+  const m = find(c); if (!m) return { next: 0, y13: 0, extra: [], base: 0, rec: 0, a: 0, b: 0, out: 1 };
+  const { co, p, v, day } = m, self = !!(c.self && !p.self), base = (p.cap && !c.split ? Math.min(c.amt, p.cap) : c.amt) * (v.f ?? 1);
+  const a = v.band ? v.band.find(x => c.amt >= x[0])[1] : v.by ? v.by.find(x => day <= x[0])[1] : v.a, b = v.b;
+  if (self) return { next: 0, y13: 0, extra: [], base: 0, rec: 0, a, b, self, m };
+  const extra = co.extra ? co.extra(c, base, p, v, day) : [];
+  return { next: fl(base * a / 100), y13: fl(base * b / 100), extra, base, rec: base * (v.tf ?? 1), a, b, m };
+}
+function calc(list, prev = {}, co) {
+  const rows = list.map(c => ({ c, r: one(c) }));
+  const hit = (t, x) => x.r.m && !x.r.self && x.r.m.v.t !== 0 && x.r.m.p.t?.includes(t.id) && (!t.opt || x.c.o?.[t.opt]) && (t.kind !== 'count' || x.c.amt >= t.min);
+  const tiers = co.tiers.map(t => {
+    const rng = (a, b) => rows.filter(x => hit(t, x) && x.r.m.day >= a && x.r.m.day <= b), inn = rng(...t.d);
+    const sum = inn.reduce((s, x) => s + x.r.rec, 0), at = t.kind === 'count' ? inn.length : sum;
+    const steps = typeof t.steps === 'function' ? t.steps({ prev, sum: (a, b) => rng(a, b).reduce((s, x) => s + x.r.rec, 0) }) : t.steps;
+    const i = steps.filter(s => at >= s[0]).length, val = i ? steps[i - 1][1] : 0;
+    return { t, sum, at, steps, i, val, cash: t.kind === 'gold' ? 0 : t.kind === 'count' ? fl(sum * val / 100) : val, next: steps[i] || null };
+  });
+  const S = f => rows.reduce((s, x) => s + f(x.r), 0), next = S(r => r.next), rate13 = S(r => r.y13 + r.extra.reduce((s, e) => s + e[1], 0)), tier = tiers.reduce((s, t) => s + t.cash, 0);
+  return { rows, tiers, next, rate13, tier, y13: rate13 + tier, all: next + rate13 + tier };
+}
+function goals(list, d, prev, co) { // 지금 입력한 계약 상품으로 다음 구간을 채울 때
+  const all = [...list, d], now = calc(all, prev, co), r = one(d), m = r.m, out = []; if (!m || r.self) return out;
+  for (const [k, x] of now.tiers.entries()) {
+    const t = x.t; if (!m.p.t?.includes(t.id) || m.v.t === 0 || (t.opt && !d.o?.[t.opt]) || m.day < t.d[0] || m.day > t.d[1]) continue;
+    const g = { x, k }; out.push(g); if (!x.next) continue;
+    const cnt = t.kind === 'count', need = cnt ? (x.next[0] - x.at) : x.next[0] - x.at, unit = (m.v.f ?? 1) * (m.v.tf ?? 1);
+    const add = cnt ? t.min : Math.ceil(need / unit - 1e-6), more = Array.from({ length: cnt ? need : 1 }, (_, i) => ({ ...d, id: 'add' + i, amt: add, split: 1 }));
+    const then = calc([...all, ...more], prev, co);
+    Object.assign(g, { need, add, cnt, dTier: then.tier - now.tier, dAll: then.all - now.all, gold: then.tiers[k].val - x.val });
+  }
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = { one, calc, goals, coOf };
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), cp = x => JSON.parse(JSON.stringify(x));
+const won = n => Math.round(n).toLocaleString('ko-KR') + '원', man = n => (n / 1e4).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만', key = n => n === 1 ? '가동' : man(n);
+const D = new Date(), today = [D.getFullYear(), D.getMonth() + 1, D.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+const ym = RATES[today.slice(0, 7)] ? today.slice(0, 7) : Object.keys(RATES).sort().at(-1), cos = RATES[ym].cos, mm = +ym.slice(5);
+const end = t => ym + '-' + String(t.d[1]).padStart(2, '0'), over = t => end(t) < today, uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let co = 'hana', list = [], prev = {}, d = null, edit = null, gone = null, store = null, view = 'home', seg = 'now', steps = 0;
+const C = () => coOf(ym, co), of = id => list.filter(x => x.co === id && x.date.slice(0, 7) === ym), run = id => calc(of(id), prev[id], coOf(ym, id));
+const extraSum = r => r.extra.reduce((s, e) => s + e[1], 0);
+
+const val = (t, v) => t.kind === 'gold' ? v + '돈' : t.kind === 'count' ? v + '%' : man(v), at = x => x.t.kind === 'count' ? x.at + '건' : won(x.sum);
+const left = x => x.t.kind === 'count' ? x.next[0] - x.at + '건' : x.next[0] === 1 ? '첫 계약' : won(x.next[0] - x.sum);
+const gain = x => x.t.kind === 'gold' ? `골드바 ${x.next[1] - x.val}돈` : x.t.kind === 'count' ? (x.sum ? won(x.sum * (x.next[1] - x.val) / 100) : `보험료의 ${x.next[1]}%`) : won(x.next[1] - x.val);
+const best = r => r.tiers.filter(x => x.next && !over(x.t) && !x.t.opt).sort((a, b) => (!!a.t.kind - !!b.t.kind) || (a.next[0] - a.at) - (b.next[0] - b.at) || b.next[1] - a.next[1])[0];
+// 같은 상품군 구간이 한꺼번에 넘어가면 합쳐서 보여준다
+const sumGain = (r, b) => b.t.kind ? gain(b) : won(r.tiers.filter(x => x.next && !x.t.kind && !x.t.opt && !over(x.t) && x.t.id === b.t.id && x.next[0] - x.sum <= b.next[0] - b.sum).reduce((s, x) => s + x.next[1] - x.val, 0));
+
+function stairs(x) {
+  return `<div class="st">${x.steps.map((s, i) => { const k = i < x.i ? 'on' : i === x.i ? 'nx' : 'off'; return `<div class="${k}"><span class="lab">${i === x.i - 1 ? '지금' : i === x.i ? '다음' : ''}</span><div><b>${val(x.t, s[1])}</b></div><i style="height:${14 + 56 * (i + 1) / x.steps.length}px"></i><span class="${i === x.i - 1 ? 'cur' : ''}">${x.t.kind === 'count' ? s[0] + '건' : key(s[0])}</span></div>`; }).join('')}</div>`;
+}
+const tier = x => `<div class="card"><div class="hd"><h3>${esc(x.t.n)}</h3><span class="sm">${over(x.t) ? '마감' : `${mm}/${x.t.d[1]} 마감`}</span></div>${x.steps.length
+  ? `<p class="sm">내 실적 <b>${at(x)}</b>${x.val ? ` · ${x.t.kind === 'gold' ? `골드바 ${x.val}돈` : won(x.cash)} 확보` : ''}</p>${stairs(x)}${!x.next ? '<p style="margin-top:10px"><b>최고 구간 달성!</b></p>' : over(x.t) ? '' : `<p style="margin-top:10px">다음 구간까지 <b class="n">${left(x)}</b>, 채우면 <b class="n" style="color:var(--deep)">+${gain(x)}</b></p>`}` : `<p class="sm">${esc(x.t.cond || '')}</p>`}</div>`;
+
+const groups = c => { const g = new Map(); for (const p of c.prods) { const k = JSON.stringify([p.rows, p.t, p.o, p.self, p.k]); g.has(k) ? g.get(k).push(p) : g.set(k, [p]); } return [...g.values()]; };
+const rate = (v, k) => { if (k === 'a' && v.band) return v.band.filter(b => b[1]).map(b => (b[0] ? man(b[0]) + '↑ ' : '') + b[1] + '%').join('<br>');
+  if (k === 'a' && v.by) return (v.by.find(b => +today.slice(8) <= b[0] || ym !== today.slice(0, 7) && b === v.by.at(-1)) || v.by.at(-1))[1] + '%'; return v[k] ? v[k] + '%' : '<span class="z">-</span>'; };
+
+
+const wrap = L => [...L].sort((x, y) => x.date < y.date ? 1 : -1).map(x => { const q = one(x); return `<div class="it"><p><b>${esc(x.prod)}</b><br><span class="n">${won(x.amt)}</span> <span class="sm">${esc(x.date.slice(5).replace('-', '/'))} · ${esc(x.row)}${x.memo ? ' · ' + esc(x.memo) : ''}${x.self ? ' · 본인' : ''}</span><br><span class="sm">익월 ${won(q.next)}</span></p><button data-ed="${esc(x.id)}">수정</button></div>`; }).join('');
+const VIEWS = { home: 'vHome', mine: 'vMine', co: 'vCo', add: 'vAdd' };
+function page() {
+  for (const k in VIEWS) $(VIEWS[k]).hidden = k !== view;
+  $('tabs').hidden = view === 'co' || view === 'add'; $('cta').hidden = view !== 'co'; $('un').hidden = !gone || view === 'add';
+  for (const b of $('tabs').querySelectorAll('button')) b.dataset.go === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  ({ home, mine, co: company, add: dialog })[view]();
+}
+function home() {
+  const R = cos.map(c => [c, of(c.id), run(c.id)]), S = k => R.reduce((s, x) => s + x[2][k], 0), n = R.reduce((s, x) => s + x[1].length, 0);
+  $('mon').textContent = RATES[ym].label;
+  $('sum').innerHTML = `<div class="hd"><h2>${mm}월 내 시책</h2><span class="sm">계약 ${n}건</span></div><div class="pay"><div>익월<b class="n">${won(S('next'))}</b></div><div>13차월<b class="n">${won(S('y13'))}</b></div></div>${n ? '' : '<p class="sm" style="margin-top:10px">보험사를 누르고 계약을 넣어 보세요.</p>'}`;
+  $('grid').innerHTML = R.map(([c, L, r], i) => { const b = L.length && best(r); return `<button data-go="${c.id}"><i class="c${i % 4}">${esc(c.name.replace(/생명|라이프$/, '').replace('메트', '메트').slice(0, 3))}</i>${esc(c.name)}<small class="${L.length ? 'on' : ''}">${b ? left(b) + ' 남음' : L.length ? `계약 ${L.length}건` : c.tiers.length ? '구간 시책' : '비례 시책'}</small></button>`; }).join('');
+}
+function mine() {
+  const R = cos.map(c => [c, of(c.id), run(c.id)]).filter(x => x[1].length); $('copy').hidden = !R.length;
+  $('mine').innerHTML = R.map(([c, L, r]) => `<div class="card"><div class="hd"><h2>${esc(c.name)}</h2><button data-go="${c.id}">현황 보기</button></div><p class="n sm" style="white-space:normal">익월 <b>${won(r.next)}</b> · 13차월 <b>${won(r.y13)}</b></p>${wrap(L)}</div>`).join('') || '<div class="card"><h2>아직 넣은 계약이 없어요</h2><p class="sm" style="margin:6px 0 16px">홈에서 보험사를 고르고 계약을 넣으면 여기에 모입니다.</p><button data-go="home">보험사 고르기</button></div>';
+}
+function company() {
+  const c = C(), L = of(co), r = run(co), b = best(r), live = r.tiers.filter(x => !over(x.t)), past = r.tiers.filter(x => over(x.t));
+  $('coT').textContent = c.name; $('coN').textContent = `계약 ${L.length}건 · 월 ${won(L.reduce((s, x) => s + (one(x).m?.v.lump ? 0 : x.amt), 0))}`;
+  const cheer = b ? `${L.length ? '다음' : '첫'} 구간까지 <em class="n">${left(b)}</em>!<br>채우면 <em class="n">+${sumGain(r, b)}</em>, 화이팅!<p class="sm" style="font-weight:400">${esc(b.t.n)} · ${end(b.t) === today ? '오늘 마감' : `마감까지 ${b.t.d[1] - (ym === today.slice(0, 7) ? +today.slice(8) : 0)}일`}</p>`
+    : !c.tiers.length ? '구간 없이 넣는 만큼 받는 회사예요. 화이팅!' : live.some(x => x.steps.length && !x.next) ? '최고 구간 달성! 정말 잘하셨어요.' : '이번 달 구간은 모두 마감됐어요.';
+  $('hero').innerHTML = `<div class="pay" style="margin-top:0"><div>익월<b class="n">${won(r.next)}</b><span class="sm">${esc(c.when[0])}</span></div><div>13차월<b class="n">${won(r.y13)}</b><span class="sm">${r.tier ? `이 중 구간 ${won(r.tier)}` : '유지 시'}</span></div></div><div class="cheer">${cheer}</div>`;
+  for (const s of $('seg').children) s.setAttribute('aria-pressed', s.dataset.seg === seg); $('sNow').hidden = seg !== 'now'; $('sTable').hidden = seg !== 'table';
+  $('tiers').innerHTML = live.sort((x, y) => !!y.steps.length - !!x.steps.length || (y === b) - (x === b)).map(tier).join('') + (c.tiers.length ? '' : '<div class="card"><h3>이 회사는 구간 시책이 없어요</h3><p class="sm">시책표의 지급률대로 보험료에 비례해서 나갑니다.</p></div>') + (past.length ? `<details><summary>지난 구간 ${past.length}개${past.some(x => x.cash) ? ` · ${won(past.reduce((s, x) => s + x.cash, 0))} 확보` : ''}</summary>${past.map(tier).join('')}</details>` : '');
+  $('pvd').hidden = !c.prev.length;
+  if (!$('pv').contains(document.activeElement)) $('pv').innerHTML = c.prev.map(([k, l]) => `<label>${esc(l)} (원)<input id="pv-${k}" data-pv="${k}" inputmode="numeric" placeholder="0" value="${prev[co]?.[k] ? prev[co][k].toLocaleString() : ''}"></label>`).join('');
+  $('coMine').innerHTML = L.length ? `<div class="card"><h3>넣은 계약</h3>${wrap(L)}</div>` : '';
+  $('tbl').innerHTML = groups(c).map((g, i) => `<div class="card"><h3>${g.map(p => esc(p.n)).join(', ')}</h3>${g[0].t ? '<span class="lab">구간 합산 상품</span>' : ''}${g[0].rows.map((v, j) => `<button class="r" data-g="${i}" data-r="${j}"><span>${esc(v.l)}${v.f || v.tf ? ' <span class="sm" style="display:inline">실적 50%</span>' : ''}</span><span>${rate(v, 'a')}</span><span>${!v.b && g[0].t && v.t !== 0 ? '<span class="lab">구간</span>' : rate(v, 'b')}</span></button>`).join('')}</div>`).join('');
+  $('notes').innerHTML = [...cos.length && c.tiers.length ? ['구간 시책은 계단 그래프의 금액이며, 표의 13차월 %와 별도로 더해집니다.'] : [], `익월분은 ${c.when[0]}, 13차월분은 ${c.when[1]} 지급`, ...c.notes, ...(c.id === 'heungkuk' ? ['받은 공문은 1~2주차용이라 12/14 이후 건강보험 지급률은 확인이 필요합니다.'] : []), '13차월 금액은 모든 계약이 13회차까지 유지될 때의 예상액입니다.', '1,200% 규제에 따른 이월과 환수, 세금은 계산에 없습니다.', '실제 지급은 보험사 공문이 우선입니다.'].map(x => `<li>${esc(x)}</li>`).join('');
+}
+// 계약 입력 창
+const P = () => C().prods.find(x => x.n === d.prod);
+function dialog() {
+  const p = P(), v = p.rows.find(x => x.l === d.row) || p.rows[0]; d.row = v.l;
+  $('dT').textContent = C().name + (edit ? ' 계약 수정' : ' 계약 넣기'); const grp = C().prods;
+  $('prod').innerHTML = grp.map(x => `<option>${esc(x.n)}</option>`).join(''); $('prod').value = d.prod;
+  $('rows').innerHTML = p.rows.map((x, i) => `<button type="button" id="r${i}" data-row="${i}" aria-pressed="${x === v}">${esc(x.l)}</button>`).join('');
+  $('amtL').textContent = v.lump ? '일시납 보험료' : '월 보험료'; $('amt').value = d.amt ? d.amt.toLocaleString() : '';
+  $('plus').innerHTML = (v.lump ? [100, 1000, 5000] : [1, 5, 10]).map(x => `<button type="button" data-add="${x}">+${x.toLocaleString()}만</button>`).join('');
+  $('date').value = d.date; $('date').min = ym + '-01'; $('date').max = ym + '-31'; $('memo').value = d.memo || '';
+  $('cks').innerHTML = (p.o || []).map(k => `<label class="ck"><input type="checkbox" id="o-${k}" data-o="${k}" ${d.o[k] ? 'checked' : ''}>${esc(C().opts[k])}</label>`).join('') + `<label class="ck"><input type="checkbox" id="self" ${d.self ? 'checked' : ''}>본인 계약 ${p.self ? '(인정 상품)' : '(시책 제외)'}</label>`;
+  $('del').hidden = !edit; preview();
+}
+function preview() {
+  if (!d.amt) return $('pvw').innerHTML = '보험료를 넣으면 받는 금액이 나와요.';
+  const L = of(co).filter(x => x.id !== edit), a = calc(L, prev[co], C()), b = calc([...L, d], prev[co], C()), r = one(d), w = C().warn?.(d, P(), +d.date.slice(8));
+  if (r.self) return $('pvw').innerHTML = '이 상품은 본인 계약에 시책이 없어요.';
+  const g = goals(L, d, prev[co], C()).filter(x => x.need && x.dTier > 0 && !over(x.x.t)).sort((x, y) => !!x.cnt - !!y.cnt || x.add - y.add)[0];
+  $('pvw').innerHTML = `<div class="pay"><div>익월<b class="n">+${won(b.next - a.next)}</b></div><div>13차월<b class="n">+${won(b.y13 - a.y13)}</b></div></div>${b.tier > a.tier ? `<p><b>구간 시책 ${won(b.tier - a.tier)} 포함</b></p>` : ''}${g ? `<p class="sm">다음 구간까지 이 상품으로 ${g.cnt ? g.need + '건' : won(g.add)} 더, 채우면 비례분까지 +${won(g.dAll)}</p>` : ''}${w ? `<p class="sm">${esc(w)}</p>` : ''}`;
+}
+
+// 화면 이동은 주소의 #으로 해서 휴대폰의 뒤로 가기가 그대로 듣는다
+const route = () => { const h = location.hash.slice(1); if (h === 'add' && d) { view = 'add'; co = d.co; } else { if (view === 'add') d = edit = null; if (coOf(ym, h)) { if (co !== h || view === 'home') seg = 'now'; co = h; view = 'co'; } else view = h === 'mine' ? 'mine' : 'home'; } page(); scrollTo(0, 0); };
+const go = h => { if (location.hash.slice(1) === h) return route(); steps++; location.hash = h; };
+const back = () => { if (steps > 0) { steps--; history.back(); } else go(view === 'add' ? co : 'home'); };
+addEventListener('hashchange', route);
+
+// 저장: 로그인한 사람마다 자기 것만 보이는 저장소, 안 되면 이 기기에만
+const LS = { get: () => { try { return JSON.parse(localStorage.getItem('sichaek') || '{}'); } catch { return {}; } }, set: () => { try { localStorage.setItem('sichaek', JSON.stringify({ list, prev })); return 1; } catch { return 0; } } };
+const say = t => $('msg').textContent = t, chain = {}; // 문서마다 한 번에 하나씩 쓴다
+const put = (id, v) => { if (!store) return LS.set() || say('이 화면에서는 저장이 막혀 있어 창을 닫으면 사라집니다.');
+  const ref = id === 'prev' ? store.prev : store.col.doc(id), go = () => v ? ref.set(v) : ref.delete();
+  chain[id] = (chain[id] || Promise.resolve()).then(go).catch(() => say('저장하지 못했어요. 인터넷 연결을 확인하고 다시 저장해 주세요.')); };
+const clean = c => { const { id, ...x } = c; return cp(x); };
+async function boot() {
+  const l = LS.get(); list = l.list || []; prev = l.prev || {}; route();
+  const slow = setTimeout(() => $('where').textContent = '지금은 이 기기에만 저장됩니다. 저장소가 연결되면 자동으로 옮깁니다.', 10000);
+  const local = () => { clearTimeout(slow); $('where').textContent = '이 기기의 브라우저에만 저장됩니다.'; };
+  try {
+    const db = await window.claude?.use('db'), user = await window.claude?.use('user'), id = user && await user.id();
+    if (!db || !id) throw 0;
+    const col = db.collection('data/users/' + id), pd = db.doc('data/users/' + id + '/prev'); let first = true;
+    col.onSnapshot(s => {
+      const got = s.docs.filter(x => x.id !== 'prev').map(x => ({ id: x.id, ...x.data() })), pr = s.docs.find(x => x.id === 'prev')?.data()?.v;
+      if (first) { if (s.metadata?.fromCache) return; first = false; clearTimeout(slow); store = { col, prev: pd };
+        const only = list.filter(x => !got.some(y => y.id === x.id)), keep = prev; list = [...got, ...only]; prev = { ...keep, ...cp(pr || {}) };
+        only.forEach(c => put(c.id, clean(c))); if (Object.keys(keep).length) put('prev', { v: prev });
+        try { localStorage.removeItem('sichaek'); } catch {}
+        $('where').textContent = '내 계정에 저장되며 나만 볼 수 있어요.';
+      } else { list = got; if (pr && !document.activeElement?.dataset?.pv) prev = cp(pr); }
+      if (view === 'add') preview(); else page();
+    }, () => { if (first) local(); else say('저장소 연결이 끊겼어요. 새로고침해 주세요.'); });
+  } catch { local(); }
+}
+
+const numIn = (el, f) => { const n = +el.value.replace(/\D/g, '').slice(0, 12); f(n); const back = el.value.length - el.selectionEnd; el.value = n ? n.toLocaleString() : ''; const p = Math.max(0, el.value.length - back); el.setSelectionRange(p, p); };
+document.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.go) go(t.dataset.go);
+  if ('back' in t.dataset) back();
+  if (t.dataset.seg) { seg = t.dataset.seg; page(); }
+  if (t.dataset.ed) { const c = list.find(x => x.id === t.dataset.ed); if (c && coOf(ym, c.co)) { gone = null; edit = c.id; d = { o: {}, ...cp(c), id: 'draft' }; go('add'); } } });
+const begin = (p, row) => { gone = null; edit = null; d = { id: 'draft', date: today.slice(0, 7) === ym ? today : ym + '-01', co, prod: p.n, row, amt: 0, o: {}, self: false, memo: '' }; go('add'); };
+$('add').addEventListener('click', () => { const p = C().prods.find(x => x.t) || C().prods[0]; begin(p, p.rows[0].l); });
+$('tbl').addEventListener('click', e => { const t = e.target.closest('.r'); if (t) { const g = groups(C())[t.dataset.g]; begin(g[0], g[0].rows[t.dataset.r].l); } });
+$('re').addEventListener('click', () => { d.amt = 0; dialog(); $('amt').focus(); });
+$('prod').addEventListener('change', e => { d.prod = e.target.value; d.o = {}; dialog(); });
+$('date').addEventListener('change', e => { if (e.target.value) { d.date = e.target.value; preview(); } });
+$('amt').addEventListener('input', e => { numIn(e.target, n => d.amt = n); preview(); });
+$('memo').addEventListener('input', e => d.memo = e.target.value);
+$('rows').addEventListener('click', e => { const t = e.target.closest('button'); if (t) { d.row = P().rows[t.dataset.row].l; dialog(); $('r' + t.dataset.row).focus(); } });
+$('plus').addEventListener('click', e => { const t = e.target.closest('button'); if (t) { d.amt = +t.dataset.add ? d.amt + t.dataset.add * 1e4 : 0; $('amt').value = d.amt ? d.amt.toLocaleString() : ''; preview(); } });
+$('cks').addEventListener('change', e => { if (e.target.dataset.o) d.o[e.target.dataset.o] = e.target.checked; else d.self = e.target.checked; preview(); });
+$('f').addEventListener('submit', e => { e.preventDefault(); if (!d.amt) { $('amt').focus(); return; } const c = { ...cp(d), id: edit || uid() }; list = [...list.filter(x => x.id !== c.id), c]; say(''); seg = 'now'; put(c.id, clean(c)); back(); });
+$('del').addEventListener('click', () => { if (edit) { gone = list.find(x => x.id === edit); list = list.filter(x => x.id !== edit); put(edit, null); } back(); });
+$('undo').addEventListener('click', () => { list = [...list, gone]; put(gone.id, clean(gone)); gone = null; page(); });
+$('pv').addEventListener('input', e => { numIn(e.target, n => prev[co] = { ...prev[co], [e.target.dataset.pv]: n }); page(); });
+$('pv').addEventListener('change', () => put('prev', { v: prev }));
+$('copy').addEventListener('click', async () => { const b = $('copy'); const t = [['계약일', '보험사', '상품', '납기·유형', '보험료', '익월', '13차월 비례', '메모'], ...list.map(c => { const r = one(c); return [c.date, coOf(c.date.slice(0, 7), c.co)?.name || c.co, c.prod, c.row, c.amt, r.next, r.y13 + extraSum(r), c.memo || '']; })].map(r => r.join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(t); b.textContent = '복사됨'; } catch { b.textContent = '복사가 막혀 있어요'; } });
+
+
+$('bk').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'sichaek', list, prev })], { type: 'application/json' })); a.download = `시책계산기_백업_${today}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+$('rs').addEventListener('click', () => $('rf').click());
+$('rf').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (j.app !== 'sichaek' || !Array.isArray(j.list)) throw 0;
+    const ok = j.list.filter(c => c && typeof c.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(c.date) && typeof c.prod === 'string' && c.amt > 0).map(c => ({ ...c, amt: +c.amt })), ids = new Set(ok.map(c => c.id));
+    list = [...list.filter(c => !ids.has(c.id)), ...ok]; prev = { ...prev, ...(j.prev || {}) }; LS.set(); page(); say(`계약 ${ok.length}건을 불러왔어요.`);
+  } catch { say('시책 계산기 백업 파일이 아니에요.'); } });
+
+let ask = null; // 크롬이 설치할 수 있다고 알려 주면 버튼을 보인다
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('inst').hidden = false; });
+addEventListener('appinstalled', () => $('inst').hidden = true);
+$('inst').addEventListener('click', async () => { if (!ask) return; ask.prompt(); await ask.userChoice; ask = null; $('inst').hidden = true; });
+const hot = window.claude?.hot, start = s => { if (s?.co) { co = s.co; d = s.d; edit = s.edit; seg = s.seg || 'now'; } boot(); };
+hot?.snapshot?.(() => ({ co, d, edit, seg }));
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body></html>
